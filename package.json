@@ -71,7 +71,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/moluoxixi-template/vite-cli.git"
+    "url": "git+https://github.com/moluoxixi/vite-cli.git"
   },
   "dependencies": {
     "chalk": "catalog:build",
