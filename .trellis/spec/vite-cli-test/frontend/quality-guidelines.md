@@ -74,6 +74,7 @@ resolveConfigMatrixPreset(slug: string): MatrixPreset
 - The matrix includes two frameworks, two UI choices per framework, two route modes, two runtimes, three package managers and six boolean axes. Preserve the 384 v1 slugs with UI, store and Tailwind. Encode store and Tailwind explicitly in the remaining 2,688 v2 slugs.
 - Use one ordered list of relative directories for the preview, file and manifest merges, and Atom loading. Add `common/features/lint-staged` only when both Husky and ESLint are selected. Register the Vue Sentry plugin exactly once between creating and installing Pinia.
 - Independent projects resolve dependencies outside the workspace. Apply the selected package manager's constraints only for enabled features. Use npm `overrides`, pnpm `pnpm.overrides` or Yarn Classic `resolutions`. When StackBlitz switches to pnpm, rebuild these constraints from the manifest and leave the ZIP untouched.
+- Generated Husky scripts invoke the project's `./node_modules/.bin/` executables directly. On Windows with Node.js 26, `npx` can resolve a pnpm shim relative to the parent of the repository. Exercise both successful and rejected commits with the same LTS version used for Publish.
 - Use a sibling temporary directory. Recheck the destination just before moving the project into place. Git and installation are independent post-generation steps. Existing worktrees must remain intact.
 
 ### 4. Validation and error matrix
