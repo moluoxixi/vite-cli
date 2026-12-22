@@ -26,8 +26,16 @@ describe.sequential('生成项目 Husky hooks', () => {
         expect(await readGitConfig(projectDir, 'core.hooksPath')).toBe('.husky/_')
 
         const appEntry = path.join(projectDir, 'src', 'App.tsx')
-        await fs.appendFile(appEntry, '\n// Husky integration probe.\n')
+        const source = await fs.readFile(appEntry, 'utf8')
+        if (eslint) {
+          await fs.writeFile(appEntry, `${source}\nconst = ;\n`)
+          await runChecked('git', ['add', 'src/App.tsx'], projectDir)
+          await expectRejectedCommit(projectDir, 'test: invalid syntax', 'Parsing error')
+        }
+
+        await fs.writeFile(appEntry, `${source}\n// Husky integration probe.\n`)
         await runChecked('git', ['add', 'src/App.tsx'], projectDir)
+        await expectRejectedCommit(projectDir, 'invalid message', 'type-empty')
         await runChecked('git', ['commit', '-m', 'test: verify generated hooks'], projectDir)
 
         const commitCount = await runChecked('git', ['rev-list', '--count', 'HEAD'], projectDir)
@@ -39,6 +47,13 @@ describe.sequential('生成项目 Husky hooks', () => {
     })
   }
 })
+
+async function expectRejectedCommit(cwd: string, message: string, diagnostic: string) {
+  const result = await execa('git', ['commit', '-m', message], { cwd, reject: false })
+  const output = `${result.stdout}\n${result.stderr}`
+  expect(result.exitCode, output).toBe(1)
+  expect(output).toContain(diagnostic)
+}
 
 function createConfig(targetDir: string, eslint: boolean): ProjectConfigType {
   return {

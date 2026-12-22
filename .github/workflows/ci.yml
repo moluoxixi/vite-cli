@@ -80,6 +80,18 @@ jobs:
         env:
           CHOKIDAR_USEPOLLING: ${{ runner.os == 'Windows' && 'true' || 'false' }}
 
+  # 发布使用当前 LTS。在合并前覆盖 Windows 上 Git Bash 与本地命令的调用。
+  windows-husky:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @moluoxixi/vite-cli-test exec vitest run e2e/husky-hooks.spec.ts
+
   # 全部合法组合（3072 个）按 12 个 shard 并行执行
   full-matrix:
     needs: [lint, unit-test]

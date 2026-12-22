@@ -24,7 +24,7 @@ pnpm --filter @moluoxixi/vite-cli-test exec playwright install chromium
 
 浏览器套件验证普通项目的首页、菜单和深层路由，qiankun 宿主内带路径前缀的挂载、卸载和再次挂载，以及还原 StackBlitz 载荷后实际运行的 Vite 项目。Windows 默认跳过 StackBlitz 本地进程验证，可设置 `STACKBLITZ_RUNTIME_FORCE=true` 启用。远端编辑器和 Preview iframe 仍需在真实发布后另行验证。
 
-Git Hooks 测试在一次性临时 Git 仓库内提交文件。CLI 创建项目时不会替用户创建提交。
+Git Hooks 测试在一次性临时仓库中确认 Commitlint 拒绝不规范的提交说明，启用 ESLint 时 lint-staged 拒绝语法错误，修正后可正常提交。PR 在 Windows 上额外使用与发布一致的 Node.js LTS 验证这些钩子。CLI 创建项目时不会替用户创建提交。
 
 ## 完整矩阵和分片
 
