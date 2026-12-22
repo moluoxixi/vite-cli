@@ -74,6 +74,7 @@ Use the pnpm version specified by the root `packageManager` field and run these 
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm audit
 pnpm dev demo --dry-run
 pnpm type-check
 pnpm lint

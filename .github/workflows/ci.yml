@@ -24,7 +24,7 @@ jobs:
           node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Security audit
-        run: pnpm audit --audit-level=high || true
+        run: pnpm audit --audit-level=high
 
   # 代码质量检查
   lint:

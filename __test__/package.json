@@ -23,8 +23,8 @@
   "devDependencies": {
     "@types/fs-extra": "catalog:type",
     "@types/node": "catalog:type",
-    "@vitest/coverage-v8": "^4.0.17",
-    "@vitest/ui": "^4.0.17",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
     "compressing": "catalog:",
     "execa": "^9.6.1",
     "fs-extra": "catalog:build",
@@ -33,7 +33,7 @@
     "single-spa": "^5.9.2",
     "typescript": "catalog:dev",
     "vite": "catalog:dev",
-    "vitest": "^4.0.17",
+    "vitest": "^4.1.12",
     "yaml": "catalog:dev"
   }
 }

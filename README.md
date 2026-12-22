@@ -74,6 +74,7 @@ npx @moluoxixi/create-app@latest demo --preset v1-vue-element-plus-standard-page
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm audit
 pnpm dev demo --dry-run
 pnpm type-check
 pnpm lint

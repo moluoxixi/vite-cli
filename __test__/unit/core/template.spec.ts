@@ -318,7 +318,7 @@ describe('updatePackageJsonMetadata', () => {
     it('应该支持不同的包管理器版本', () => {
       const pkgPath = path.join(tempDir, 'package.json')
 
-      const managers = ['pnpm', 'npm', 'yarn']
+      const managers = ['pnpm', 'npm', 'yarn'] as const
       for (const pm of managers) {
         fs.writeJsonSync(pkgPath, { name: 'test' })
         updatePackageJsonMetadata(pkgPath, 'test', '', '', pm)

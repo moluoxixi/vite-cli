@@ -34,6 +34,14 @@ const workflowHeadShaExpression = '$' + '{{ github.event.workflow_run.head_sha }
 const workflowRunIdExpression = '$' + '{{ github.event.workflow_run.id }}'
 
 describe('template gallery workflows', () => {
+  it.each(['ci.yml', 'publish.yml'])('%s 阻止高危依赖通过安全审计', async (file) => {
+    const { jobs } = await readWorkflow(file)
+    const audit = jobs.security.steps?.find(step => step.name === 'Security audit')
+    expect(audit?.run).toBe('pnpm audit --audit-level=high')
+    expect(audit).not.toHaveProperty('continue-on-error', true)
+    expect(jobs.security).not.toHaveProperty('continue-on-error', true)
+  })
+
   it('publish 的 12 个矩阵分片分别上传展厅制品', async () => {
     const workflow = await readWorkflow('publish.yml')
     const matrixJob = workflow.jobs['full-matrix']

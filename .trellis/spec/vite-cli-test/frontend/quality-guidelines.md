@@ -73,6 +73,7 @@ resolveConfigMatrixPreset(slug: string): MatrixPreset
 - Both `create-app [name]` and `create-app create [name]` honor explicit flags, then a built-in preset, then defaults. Preserve explicit `false`. The CLI defaults to store and ESLint on, Tailwind off. Historical programmatic inputs that omit `store` or `tailwind` keep those capabilities enabled.
 - The matrix includes two frameworks, two UI choices per framework, two route modes, two runtimes, three package managers and six boolean axes. Preserve the 384 v1 slugs with UI, store and Tailwind. Encode store and Tailwind explicitly in the remaining 2,688 v2 slugs.
 - Use one ordered list of relative directories for the preview, file and manifest merges, and Atom loading. Add `common/features/lint-staged` only when both Husky and ESLint are selected. Register the Vue Sentry plugin exactly once between creating and installing Pinia.
+- Independent projects resolve dependencies outside the workspace. Apply the selected package manager's constraints only for enabled features. Use npm `overrides`, pnpm `pnpm.overrides` or Yarn Classic `resolutions`. When StackBlitz switches to pnpm, rebuild these constraints from the manifest and leave the ZIP untouched.
 - Use a sibling temporary directory. Recheck the destination just before moving the project into place. Git and installation are independent post-generation steps. Existing worktrees must remain intact.
 
 ### 4. Validation and error matrix
@@ -83,6 +84,7 @@ resolveConfigMatrixPreset(slug: string): MatrixPreset
 | Existing file, symlink or non-empty target, including a concurrent write | Reject and preserve contents |
 | Undeclared overlay, generated entry collision or conflicting dependencies | Report the conflict and clean up staging |
 | Installation fails | Return a nonzero exit code, keep files and print a retry command |
+| A high or critical advisory is found, or the audit cannot run | Fail the security job in both CI and Publish |
 | Git initialization fails | Explain recovery and continue with the requested installation |
 
 ### 5. Good, base and bad cases
@@ -96,6 +98,8 @@ resolveConfigMatrixPreset(slug: string): MatrixPreset
 Run `pnpm test:generation` to compare direct and reordered preset inputs byte for byte. Run `pnpm test:pack` to install the tarball outside the repository and exercise both preset formats through its binary. Run the browser suite with a host favicon declared so incidental browser requests cannot hide lifecycle errors.
 
 Keep the CLI and generated project Node.js ranges in sync. Check a clean installation of both fully enabled frameworks with strict engine checks at the minimum supported release. Transitive dependencies may have a higher minimum than the top-level tools.
+
+Run `pnpm audit` against the frozen workspace lockfile. After security updates, also check the resolved dependencies of standalone Vue and React projects with all three package managers. A clean workspace audit alone does not cover these independent installs.
 
 ### 7. Wrong vs Correct
 

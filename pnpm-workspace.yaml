@@ -25,20 +25,21 @@ catalogs:
     inquirer: ^12.0.0
     ora: ^8.1.1
   dev:
-    '@vue/test-utils': ^2.4.11
+    # 2.5 起引入的 nopt 10 需要 Node.js 22.22.2，仓库仍支持 22.18。
+    '@vue/test-utils': ~2.4.11
     '@commitlint/cli': ^19.8.0
     '@commitlint/config-conventional': ^19.8.0
     '@moluoxixi/eslint-config': 0.0.19
-    commitizen: ^4.3.1
+    commitizen: ^4.3.2
     cz-customizable: ^7.4.0
-    eslint: ^10.0.0
-    happy-dom: ^20.11.6
+    eslint: ^10.17.0
+    happy-dom: ^21.0.4
     husky: ^9.1.7
     lint-staged: ^15.5.1
-    tsx: ^4.20.5
+    tsx: ^4.23.16
     typescript: ~5.8.0
     vite: 6.4.6
-    vitest: ^4.0.17
+    vitest: ^4.1.12
     yaml: ^2.8.4
   type:
     '@types/fs-extra': ^11.0.4
@@ -53,5 +54,15 @@ catalog:
   element-plus: ^2.11.3
   tailwindcss: ^4.0.0
   unplugin-vue-components: ^28.4.1
-  vue: ^3.5.13
+  vue: ^3.5.48
   vue-tsc: ^3.0.0
+
+# 上游依赖尚未放宽到包含安全修复的版本，升级后可移除。
+overrides:
+  'oxfmt>tinypool': ^2.1.2
+  'micromark-extension-math>katex': ^0.18.2
+  'js-beautify>glob': ^14.0.6
+  'editorconfig>minimatch': ^11.0.8
+  'external-editor>tmp': ^0.2.6
+  'css-what@>=2 <8.1.0': ^8.1.0
+  'parse5@7': ^8.1.1

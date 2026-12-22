@@ -192,6 +192,7 @@ describe('普通 Vite 项目输出', () => {
     expect(eslintConfig).not.toContain('@moluoxixi/')
     expect(viteConfig).toContain('env.SENTRY_AUTH_TOKEN')
     expect(viteConfig).toContain('sourcemap: uploadSourcemaps')
+    expect(viteConfig).toContain('sourcemaps: { delete: true }')
     expect(mainContent).not.toContain('SENTRY_AUTH_TOKEN')
     expect(await collectUnderscorePrefixedDirectories(tempDir)).toEqual([])
   })

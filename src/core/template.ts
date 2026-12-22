@@ -7,7 +7,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { FILE_CONSTANTS } from '../constants/index.ts'
+import { applyDependencyOverrides } from './dependencyOverrides.ts'
 import { PROJECT_ATOM_FILE } from './projectAtom.ts'
+import type { PackageManagerType } from '../types/index.ts'
 import type { PackageJson } from '../types/packageJson.ts'
 import { deepMerge } from '../utils/deepMerge.ts'
 import { validatePath } from '../utils/file.ts'
@@ -257,7 +259,7 @@ export function updatePackageJsonMetadata(
   projectName: string,
   description: string,
   author: string,
-  packageManager: string,
+  packageManager: PackageManagerType,
 ): PackageJson | undefined {
   if (!fs.existsSync(packageJsonPath)) {
     return
@@ -278,6 +280,7 @@ export function updatePackageJsonMetadata(
 
     // 更新 packageManager 字段
     packageJson.packageManager = `${packageManager}@${getPackageManagerVersion(packageManager)}`
+    applyDependencyOverrides(packageJson, packageManager)
 
     // 排序依赖
     sortPackageJsonDependencies(packageJson)

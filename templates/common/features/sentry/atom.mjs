@@ -12,7 +12,7 @@ if (uploadSourcemaps) {
     org: env.SENTRY_ORG,
     project: env.SENTRY_PROJECT,
     release: { name: env.VITE_APP_VERSION },
-    sourcemaps: { filesToDeleteAfterUpload: ['./dist/**/*.map'] },
+    sourcemaps: { delete: true },
     telemetry: false,
   }))
 }`,

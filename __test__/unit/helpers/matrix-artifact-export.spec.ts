@@ -6,6 +6,7 @@ import fs from 'fs-extra'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { ProjectConfigType } from '@/types'
+import { generateProject } from '@/generators/project'
 import {
   collectSourceEntries,
   createStackBlitzProject,
@@ -141,12 +142,42 @@ describe('matrix artifact export', () => {
   })
 
   it.each(['npm', 'pnpm', 'yarn'] as const)('把 %s 组合的 StackBlitz 运行时统一为 pnpm', async (packageManager) => {
-    const config = createConfig(projectDir)
+    const config = createConfig(path.join(tempDir, 'generated'))
     config.packageManager = packageManager
+    config.microFrontend = true
+    config.microFrontendEngine = 'qiankun'
+    await generateProject(config)
+    const file = path.join(config.targetDir, 'package.json')
+    const source = await fs.readJson(file)
+    if (packageManager === 'npm') {
+      expect(source.overrides).toEqual({
+        'external-editor': { tmp: '^0.2.6' },
+        'vite-plugin-qiankun': { 'css-what': '^8.1.0', 'parse5': '^8.1.1' },
+      })
+    }
+    if (packageManager === 'yarn') {
+      expect(source.resolutions).toEqual({
+        '**/external-editor/tmp': '^0.2.6',
+        '**/vite-plugin-qiankun/**/css-what': '^8.1.0',
+        '**/vite-plugin-qiankun/**/parse5': '^8.1.1',
+      })
+    }
 
-    const stackblitz = await createStackBlitzProject(projectDir, config)
+    const stackblitz = await createStackBlitzProject(config.targetDir, config)
 
-    expect(JSON.parse(stackblitz.files['package.json']).packageManager).toBe('pnpm@10.8.0')
+    const manifest = JSON.parse(stackblitz.files['package.json'])
+    expect(manifest.packageManager).toBe('pnpm@10.8.0')
+    expect(manifest.pnpm.overrides).toEqual({
+      'external-editor>tmp': '^0.2.6',
+      'css-what@>=2 <8.1.0': '^8.1.0',
+      'parse5@7': '^8.1.1',
+    })
+    if (packageManager === 'pnpm') {
+      expect(source.pnpm).toEqual(manifest.pnpm)
+    }
+    expect(manifest).not.toHaveProperty('overrides')
+    expect(manifest).not.toHaveProperty('resolutions')
+    expect(await fs.readJson(file)).toEqual(source)
     const stackblitzConfig = JSON.parse(stackblitz.files['.stackblitzrc'])
     expect(stackblitzConfig.installDependencies).toBe(false)
     expect(stackblitzConfig.startCommand).toMatch(/^echo [a-z0-9+/]+={0,2} > \.stackblitz-env\.b64 && node -e /i)

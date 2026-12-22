@@ -26,11 +26,8 @@ jobs:
         with:
           node-version: 'lts/*'
       - run: pnpm install --frozen-lockfile
-      # 安全审计：检查 high 及以上级别的漏洞
-      # 使用 || true 避免因漏洞导致 CI 失败（仅作为警告）
-      # 如需严格模式，移除 || true
       - name: Security audit
-        run: pnpm audit --audit-level=high || true
+        run: pnpm audit --audit-level=high
 
   # 测试任务
   # 在所有发布操作之前运行，确保代码质量

@@ -1,5 +1,5 @@
 {
   "devDependencies": {
-    "@sentry/vite-plugin": "^3.5.0"
+    "@sentry/vite-plugin": "^11.29.0"
   }
 }

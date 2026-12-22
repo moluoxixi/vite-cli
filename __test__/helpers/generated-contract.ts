@@ -23,6 +23,15 @@ export function verifyGeneratedContract(config: ProjectConfigType): void {
   expect(manifest).not.toMatch(/catalog:|workspace:|@moluoxixi\/|submodule:|git add|git commit/)
   expect(pkg.name).toBe(config.projectName)
   expect(pkg.packageManager?.split('@')[0]).toBe(config.packageManager)
+  const { overrides, resolutions, pnpm } = pkg
+  const needsOverrides = husky || microFrontend
+  expect(Boolean(overrides)).toBe(needsOverrides && config.packageManager === 'npm')
+  expect(Boolean(resolutions)).toBe(needsOverrides && config.packageManager === 'yarn')
+  expect(Boolean(pnpm)).toBe(needsOverrides && config.packageManager === 'pnpm')
+  const constraints = JSON.stringify(overrides ?? resolutions ?? pnpm ?? {})
+  expect(constraints.includes('tmp')).toBe(husky)
+  expect(constraints.includes('parse5')).toBe(microFrontend)
+  expect(constraints.includes('css-what')).toBe(microFrontend)
   expect(readme).toContain(config.packageManager === 'npm' ? 'npm run dev' : `${config.packageManager} dev`)
   expect(readme).not.toMatch(/undefined|\.cursor|AIRules/i)
   expect(readme.includes('Sentry')).toBe(sentry)
