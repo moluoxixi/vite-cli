@@ -6,6 +6,8 @@ import { DEFAULT_FILTERS } from '@/composables/useGalleryQuery'
 import {
   createGalleryFilterOptions,
   createStackBlitzLaunchUrl,
+  displayLabel,
+  featureLabels,
   filterGalleryEntries,
 } from '@/lib/gallery'
 
@@ -13,6 +15,23 @@ const vueEntry = createEntry('vue', false)
 const reactEntry = createEntry('react', true)
 
 describe('gallery filtering', () => {
+  it('区分无组件库与原有组件库，旧条目默认启用状态和 Tailwind', () => {
+    const minimal: TemplateGalleryEntry = {
+      ...reactEntry,
+      config: { ...reactEntry.config, uiLibrary: 'none', store: false, tailwind: false },
+    }
+    const entries = [vueEntry, reactEntry, minimal]
+    expect(createGalleryFilterOptions(entries).uiLibraries).toEqual(['ant-design', 'element-plus', 'none'])
+    expect(displayLabel(minimal.config.uiLibrary)).toBe('无组件库')
+    expect(featureLabels(reactEntry)).toEqual(expect.arrayContaining(['Zustand', 'Tailwind']))
+    expect(filterGalleryEntries(entries, { ...DEFAULT_FILTERS, store: 'on', tailwind: 'on' }))
+      .toEqual([vueEntry, reactEntry])
+    expect(filterGalleryEntries(entries, { ...DEFAULT_FILTERS, uiLibrary: 'none', store: 'off' })).toEqual([minimal])
+    expect(filterGalleryEntries(entries, { ...DEFAULT_FILTERS, tailwind: 'off' })).toEqual([minimal])
+    expect(filterGalleryEntries(entries, { ...DEFAULT_FILTERS, search: '无组件库' })).toEqual([minimal])
+    expect(filterGalleryEntries(entries, { ...DEFAULT_FILTERS, search: 'zustand' })).toEqual([reactEntry])
+  })
+
   it('按框架与功能开关筛选矩阵条目', () => {
     const result = filterGalleryEntries([vueEntry, reactEntry], {
       ...DEFAULT_FILTERS,

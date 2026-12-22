@@ -1,15 +1,18 @@
-/**
- * 根组件
- */
+import { NavLink, Outlet } from 'react-router-dom'
 
-import { Outlet } from 'react-router-dom'
-
-function App(): JSX.Element {
+export default function App(): JSX.Element {
   return (
-    <main>
-      <Outlet />
-    </main>
+    <>
+      <nav aria-label="主导航" className="template-nav">
+        <NavLink to="/" end>首页</NavLink>
+        <NavLink to="/about">关于</NavLink>
+        <NavLink to="/guide" end>指南</NavLink>
+        <NavLink to="/guide/advanced" end>进阶</NavLink>
+        <NavLink to="/guide/advanced/topic">三级标题</NavLink>
+      </nav>
+      <main className="template-content">
+        <Outlet />
+      </main>
+    </>
   )
 }
-
-export default App

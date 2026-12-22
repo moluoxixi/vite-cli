@@ -26,7 +26,7 @@ export const routes = [
   {
     path: '/guide',
     name: 'Guide',
-    component: () => import('@/pages/guide/index.vue'),
+    component: () => import('@/pages/guide.vue'),
     meta: {
       title: '指南',
     },
@@ -34,7 +34,7 @@ export const routes = [
       {
         path: 'advanced',
         name: 'GuideAdvanced',
-        component: () => import('@/pages/guide/advanced/index.vue'),
+        component: () => import('@/pages/guide/advanced.vue'),
         meta: {
           title: '进阶',
         },

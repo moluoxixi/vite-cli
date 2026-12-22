@@ -13,20 +13,49 @@ import { deepMerge } from '../utils/deepMerge.ts'
 import { validatePath } from '../utils/file.ts'
 import { sortDependencies } from '../utils/sortDependencies.ts'
 
+/** 只有这些来源明确替换已有实现。其他同名文件须拆分或通过 Atom 组合。 */
+const OVERRIDES = new Map([
+  ['src/App.vue', ['vue/base', 'vue/features/element-plus']],
+  ['src/App.tsx', ['react/base', 'react/features/ant-design']],
+  ['src/router/createRouter.ts', ['vue/base', 'vue/micro-frontends/qiankun/base']],
+])
+
+interface RenderContext {
+  root: string
+  layer: string
+  owners: Map<string, string>
+}
+
+export function renderTemplateLayers(templatesDir: string, layers: string[], targetDir: string): void {
+  const owners = new Map<string, string>([
+    ['src/main.ts', '生成器'],
+    ['src/main.tsx', '生成器'],
+    ['vite.config.ts', '生成器'],
+    ['README.md', '生成器'],
+  ])
+  for (const layer of layers) {
+    renderTemplate(path.join(templatesDir, layer), targetDir, { root: targetDir, layer, owners })
+  }
+}
+
 /**
  * 渲染模板到目标目录
  * 支持物理路径合并和配置文件深度合并
  * @param src 源路径
  * @param dest 目标路径
+ * @param context 多层渲染时记录文件来源，用于识别同名冲突
  * @throws {Error} 如果路径不安全、文件操作失败
  */
-export function renderTemplate(src: string, dest: string): void {
+export function renderTemplate(src: string, dest: string, context?: RenderContext): void {
   // 验证路径安全性
   validatePath(src)
   validatePath(dest)
 
   try {
-    const stats = fs.statSync(src)
+    const stats = fs.lstatSync(src)
+    if (stats.isSymbolicLink()) {
+      throw new Error(`模板中不允许符号链接: ${src}`)
+    }
 
     // 处理目录
     if (stats.isDirectory()) {
@@ -40,11 +69,7 @@ export function renderTemplate(src: string, dest: string): void {
       fs.mkdirSync(resolvedDest, { recursive: true })
 
       for (const file of fs.readdirSync(src)) {
-        // 验证文件名安全性
-        if (file.includes('..') || file.includes('~')) {
-          throw new Error(`不安全的文件名: ${file}`)
-        }
-        renderTemplate(path.resolve(src, file), path.resolve(resolvedDest, file))
+        renderTemplate(path.resolve(src, file), path.resolve(resolvedDest, file), context)
       }
       return
     }
@@ -76,11 +101,19 @@ export function renderTemplate(src: string, dest: string): void {
     // 处理特殊文件名转换（如 _gitignore -> .gitignore）
     const targetFilename = renameFile(filename)
     const targetPath = path.resolve(path.dirname(dest), targetFilename)
+    if (context) {
+      const relative = path.relative(context.root, targetPath).split(path.sep).join('/')
+      const previous = context.owners.get(relative)
+      const override = OVERRIDES.get(relative)
+      if (previous && (override?.[0] !== previous || override[1] !== context.layer)) {
+        throw new Error(`模板文件冲突: ${relative} (${previous} -> ${context.layer})`)
+      }
+      context.owners.set(relative, context.layer)
+    }
 
     // 确保目标文件的父目录存在
     fs.mkdirSync(path.dirname(targetPath), { recursive: true })
 
-    // 普通文件直接复制（后面的会覆盖前面的）
     fs.copyFileSync(src, targetPath)
   }
   catch (error) {
@@ -158,7 +191,19 @@ function renderPackageJson(src: string, dest: string): void {
     if (fs.existsSync(dest)) {
       const destContent = fs.readFileSync(dest, 'utf-8')
       const existingPackage = JSON.parse(destContent) as PackageJson
+      for (const section of ['dependencies', 'devDependencies', 'scripts'] as const) {
+        for (const [key, value] of Object.entries(newPackage[section] ?? {})) {
+          const previous = existingPackage[section]?.[key]
+          if (previous !== undefined && previous !== value) {
+            throw new Error(`package.json 字段冲突: ${section}.${key} (${previous} -> ${value})`)
+          }
+        }
+      }
       const merged = deepMerge(existingPackage, newPackage)
+      const repeated = Object.keys(merged.dependencies ?? {}).find(name => Object.hasOwn(merged.devDependencies ?? {}, name))
+      if (repeated) {
+        throw new Error(`package.json 依赖分组冲突: ${repeated} 同时属于 dependencies 和 devDependencies`)
+      }
       sortPackageJsonDependencies(merged)
       fs.writeFileSync(dest, `${JSON.stringify(sortPackageJsonFields(merged), null, 2)}\n`)
     }
@@ -204,6 +249,7 @@ function getPackageManagerVersion(packageManager: string): string {
  * @param description 项目描述
  * @param author 作者
  * @param packageManager 包管理器类型
+ * @returns 更新后的清单，文件不存在时返回 undefined
  * @throws {Error} 如果文件读取失败、JSON 解析失败或写入失败
  */
 export function updatePackageJsonMetadata(
@@ -212,7 +258,7 @@ export function updatePackageJsonMetadata(
   description: string,
   author: string,
   packageManager: string,
-): void {
+): PackageJson | undefined {
   if (!fs.existsSync(packageJsonPath)) {
     return
   }
@@ -240,6 +286,7 @@ export function updatePackageJsonMetadata(
       packageJsonPath,
       `${JSON.stringify(sortPackageJsonFields(packageJson), null, 2)}\n`,
     )
+    return packageJson
   }
   catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)

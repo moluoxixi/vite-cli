@@ -19,8 +19,9 @@ import {
   PACKAGE_MANAGERS,
   UI_LIBRARIES,
 } from '../constants/index.ts'
+import { BOOLEAN_FEATURES } from './capabilities.ts'
 
-export const CONFIG_MATRIX_BOOLEAN_FEATURES = ['i18n', 'sentry', 'eslint', 'husky'] as const
+export const CONFIG_MATRIX_BOOLEAN_FEATURES = BOOLEAN_FEATURES
 
 type BooleanFeature = typeof CONFIG_MATRIX_BOOLEAN_FEATURES[number]
 
@@ -28,25 +29,17 @@ export interface ConfigMatrixOptions {
   /** 只保留全部关闭与全部开启两种布尔状态。 */
   minimal?: boolean
   /** 未参与组合轴时使用的固定值。 */
-  defaults?: {
+  defaults?: Partial<Record<BooleanFeature, boolean>> & {
     description?: string
     author?: string
-    i18n?: boolean
-    sentry?: boolean
-    eslint?: boolean
-    husky?: boolean
   }
   /** 要参与组合的能力域；布尔值表示该 feature 是否作为组合轴。 */
-  combinations?: {
+  combinations?: Partial<Record<BooleanFeature, boolean>> & {
     frameworks?: readonly FrameworkType[]
     uiLibraries?: Partial<Record<FrameworkType, readonly UILibraryType[]>>
     routeModes?: readonly RouteModeType[]
     microFrontendEngines?: readonly MicroFrontendEngine[]
     packageManagers?: readonly PackageManagerType[]
-    i18n?: boolean
-    sentry?: boolean
-    eslint?: boolean
-    husky?: boolean
   }
 }
 
@@ -62,7 +55,9 @@ const DEFAULT_OPTIONS: Required<Pick<ConfigMatrixOptions, 'minimal'>> & {
   minimal: false,
   defaults: {
     description: 'A Vite project',
-    author: 'test',
+    author: '',
+    store: true,
+    tailwind: true,
     i18n: false,
     sentry: false,
     eslint: false,
@@ -74,6 +69,8 @@ const DEFAULT_OPTIONS: Required<Pick<ConfigMatrixOptions, 'minimal'>> & {
     routeModes: getAllRouteModes(),
     microFrontendEngines: getAllMicroFrontendEngines(),
     packageManagers: PACKAGE_MANAGERS,
+    store: true,
+    tailwind: true,
     i18n: true,
     sentry: true,
     eslint: true,
@@ -94,6 +91,7 @@ const ROUTE_SLUGS: Record<RouteModeType, string> = {
 export function generateConfigMatrix(options: ConfigMatrixOptions = {}): ConfigMatrixEntry[] {
   const resolved = resolveOptions(options)
   const configs: ConfigMatrixEntry[] = []
+  const states = createBooleanStates(resolved)
 
   for (const framework of resolved.combinations.frameworks) {
     const uiLibraries = UI_LIBRARIES[framework].filter(uiLibrary =>
@@ -114,7 +112,7 @@ export function generateConfigMatrix(options: ConfigMatrixOptions = {}): ConfigM
       for (const routeMode of routeModes) {
         for (const microFrontendEngine of microFrontendOptions) {
           for (const packageManager of resolved.combinations.packageManagers) {
-            for (const booleanState of createBooleanStates(resolved)) {
+            for (const booleanState of states) {
               const runtime = microFrontendEngine || 'standard'
               const featureSuffix = CONFIG_MATRIX_BOOLEAN_FEATURES
                 .map(feature => `${feature}-${booleanState[feature] ? 'on' : 'off'}`)
@@ -124,7 +122,7 @@ export function generateConfigMatrix(options: ConfigMatrixOptions = {}): ConfigM
                 uiLibrary,
                 packageManager,
                 runtime,
-                routeMode,
+                ROUTE_SLUGS[routeMode],
                 featureSuffix,
               ].join('-')
 
@@ -164,8 +162,10 @@ export function createConfigMatrixSlug(config: ConfigMatrixEntry['config']): str
     throw new TypeError('微前端矩阵组合缺少 microFrontendEngine')
   }
 
+  const { store = true, tailwind = true } = config
+  const legacy = config.uiLibrary !== 'none' && store && tailwind
   const slug = [
-    'v1',
+    legacy ? 'v1' : 'v2',
     config.framework,
     config.uiLibrary,
     runtime,
@@ -175,12 +175,44 @@ export function createConfigMatrixSlug(config: ConfigMatrixEntry['config']): str
     `s${Number(config.sentry)}`,
     `e${Number(config.eslint)}`,
     `h${Number(config.husky)}`,
+    ...(legacy ? [] : [`m${Number(store)}`, `t${Number(tailwind)}`]),
   ].join('-').toLowerCase()
 
   if (!/^[a-z0-9-]+$/.test(slug)) {
     throw new TypeError(`矩阵组合无法生成安全 slug: ${slug}`)
   }
   return slug
+}
+
+type MatrixPreset = Omit<ProjectConfigType, 'targetDir' | 'projectName' | 'description' | 'author'>
+let presets: Map<string, MatrixPreset> | undefined
+
+/** 只接受矩阵公开的标识。预设不会提供路径、项目元数据或可执行操作。 */
+export function resolveConfigMatrixPreset(slug: string): MatrixPreset {
+  if (!presets) {
+    presets = new Map(generateConfigMatrix().map(({ config }) => {
+      const { framework, uiLibrary, routeMode, store, tailwind, i18n, sentry, eslint, husky, microFrontend, microFrontendEngine, packageManager } = config
+      return [createConfigMatrixSlug(config), {
+        framework,
+        uiLibrary,
+        routeMode,
+        store,
+        tailwind,
+        i18n,
+        sentry,
+        eslint,
+        husky,
+        microFrontend,
+        microFrontendEngine,
+        packageManager,
+      }]
+    }))
+  }
+  const preset = presets.get(slug)
+  if (!preset) {
+    throw new TypeError(`未知模板预设: ${slug}`)
+  }
+  return { ...preset }
 }
 
 function resolveOptions(options: ConfigMatrixOptions) {

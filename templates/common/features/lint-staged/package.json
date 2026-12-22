@@ -1,0 +1,11 @@
+{
+  "scripts": {
+    "lint-staged": "lint-staged"
+  },
+  "lint-staged": {
+    "*.{js,jsx,mjs,cjs,ts,tsx,mts,vue}": "eslint --fix --no-warn-ignored"
+  },
+  "devDependencies": {
+    "lint-staged": "^15.5.1"
+  }
+}

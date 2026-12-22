@@ -4,7 +4,6 @@
  */
 
 import type { ProjectOutputComposition } from './projectAtom.ts'
-import type { PackageJson } from '../types/packageJson.ts'
 import type { ProjectConfigType } from '../types/index.ts'
 
 import fs from 'fs-extra'
@@ -14,154 +13,14 @@ import {
   composeProjectOutput,
   loadProjectAtoms,
 } from './projectAtom.ts'
-import {
-  getCommonFeatures,
-  getFrameworkFeatures,
-} from './feature.ts'
-import { getTemplatesDir } from '../utils/file.ts'
+import type { NormalizedProjectConfig } from './feature.ts'
 
-const REMOVED_VITE_BLACK_BOX_DEPS = [
-  '@moluoxixi/vite-config',
-  '@moluoxixi/css-module-global-root-plugin',
-  'jiti',
-]
-
-/**
- * 完成生成项目的最终输出整理。
- * @param config 项目配置
- * @throws {Error} 如果最终文件写入、atom 读取或 package.json 清理失败
- */
-export async function finalizeProjectOutput(config: ProjectConfigType): Promise<void> {
-  removeRuntimeLoaderDirs(config.targetDir)
-  const atomDirs = collectProjectAtomDirs(config)
-  const atoms = await loadProjectAtoms(atomDirs)
-  const output = composeProjectOutput(atoms)
-
+/** Atom 与物理文件共用调用方传入的有序模板目录，避免重复解析配置。 */
+export async function finalizeProjectOutput(config: NormalizedProjectConfig, directories: string[]): Promise<void> {
+  const atoms = await loadProjectAtoms(directories)
+  const output = composeProjectOutput(atoms, config.store)
   writeMainEntry(config, output)
   writeViteConfig(config, output)
-  removeViteBlackBoxDependencies(config.targetDir)
-}
-
-/**
- * 移除只属于脚手架组合阶段的运行时 loader 目录。
- * @param targetDir 生成项目根目录
- */
-function removeRuntimeLoaderDirs(targetDir: string): void {
-  fs.removeSync(path.join(targetDir, 'src', 'main'))
-  fs.removeSync(path.join(targetDir, 'vite'))
-}
-
-/**
- * 收集当前项目配置启用的模板 atom 目录。
- * @param config 项目配置
- * @returns 按模板叠加顺序排列的目录
- */
-function collectProjectAtomDirs(config: ProjectConfigType): string[] {
-  const templatesDir = getTemplatesDir()
-  const atomDirs = [
-    path.join(templatesDir, 'common', 'base'),
-    path.join(templatesDir, config.framework, 'base'),
-  ]
-
-  atomDirs.push(...collectCommonFeatureAtomDirs(config, templatesDir))
-  atomDirs.push(...collectFrameworkFeatureAtomDirs(config, templatesDir))
-
-  if (config.microFrontend && config.microFrontendEngine) {
-    atomDirs.push(path.join(
-      templatesDir,
-      config.framework,
-      'micro-frontends',
-      config.microFrontendEngine,
-      'base',
-    ))
-  }
-
-  atomDirs.push(...collectMicroFrontendFeatureAtomDirs(config, templatesDir))
-
-  return atomDirs
-}
-
-/**
- * 收集公共 feature 的 atom 目录。
- * @param config 项目配置
- * @param templatesDir 模板根目录
- * @returns 启用的公共 feature 目录
- */
-function collectCommonFeatureAtomDirs(config: ProjectConfigType, templatesDir: string): string[] {
-  const availableFeatures = getCommonFeatures()
-  const featureDirs: string[] = []
-
-  for (const [key, value] of Object.entries(config)) {
-    if (value === true && availableFeatures.includes(key)) {
-      featureDirs.push(path.join(templatesDir, 'common', 'features', key))
-    }
-  }
-
-  return featureDirs
-}
-
-/**
- * 收集框架 feature 的 atom 目录。
- * @param config 项目配置
- * @param templatesDir 模板根目录
- * @returns 启用的框架 feature 目录
- */
-function collectFrameworkFeatureAtomDirs(config: ProjectConfigType, templatesDir: string): string[] {
-  const availableFeatures = getFrameworkFeatures(config.framework)
-  const featureDirs: string[] = []
-
-  for (const [key, value] of Object.entries(config)) {
-    if (value === true && availableFeatures.includes(key)) {
-      featureDirs.push(path.join(templatesDir, config.framework, 'features', key))
-    }
-  }
-
-  if (config.uiLibrary && availableFeatures.includes(config.uiLibrary)) {
-    featureDirs.push(path.join(templatesDir, config.framework, 'features', config.uiLibrary))
-  }
-
-  return featureDirs
-}
-
-/**
- * 收集微前端 feature 的 atom 目录。
- * @param config 项目配置
- * @param templatesDir 模板根目录
- * @returns 启用的微前端 feature 目录
- */
-function collectMicroFrontendFeatureAtomDirs(config: ProjectConfigType, templatesDir: string): string[] {
-  if (!config.microFrontend || !config.microFrontendEngine) {
-    return []
-  }
-
-  const microFrontendFeaturesPath = path.join(
-    templatesDir,
-    config.framework,
-    'micro-frontends',
-    config.microFrontendEngine,
-    'features',
-  )
-  if (!fs.existsSync(microFrontendFeaturesPath)) {
-    return []
-  }
-
-  const availableFeatures = fs.readdirSync(microFrontendFeaturesPath).filter((item) => {
-    const itemPath = path.join(microFrontendFeaturesPath, item)
-    return fs.statSync(itemPath).isDirectory()
-  })
-  const featureDirs: string[] = []
-
-  for (const [key, value] of Object.entries(config)) {
-    if (value === true && availableFeatures.includes(key)) {
-      featureDirs.push(path.join(microFrontendFeaturesPath, key))
-    }
-  }
-
-  if (config.uiLibrary && availableFeatures.includes(config.uiLibrary)) {
-    featureDirs.push(path.join(microFrontendFeaturesPath, config.uiLibrary))
-  }
-
-  return featureDirs
 }
 
 /**
@@ -354,6 +213,7 @@ function createReactQiankunMainEntry(output: ProjectOutputComposition): string {
   return `${createMainImports(output, 'React 微前端应用入口文件', imports)}
 
 let root: ReturnType<typeof createRoot> | null = null
+let currentRouter: ReturnType<typeof createRouter> | null = null
 
 /**
  * 解析 React 应用挂载节点。
@@ -390,8 +250,10 @@ function resolveRouterBase(props: QiankunProps): string | undefined {
  * @param props qiankun 生命周期属性
  */
 function render(props: QiankunProps = {}): void {
-${createReactSetup(output, 2)}  const router = createRouter({ basename: resolveRouterBase(props) })
-  const reactRoot = createRoot(resolveMountTarget(props.container))
+${createReactSetup(output, 2)}  const target = resolveMountTarget(props.container)
+  const router = createRouter({ basename: resolveRouterBase(props) })
+  currentRouter = router
+  const reactRoot = createRoot(target)
   root = reactRoot
   startTransition(() => {
     reactRoot.render(
@@ -416,6 +278,8 @@ else {
     },
     unmount() {
       root?.unmount()
+      currentRouter?.dispose()
+      currentRouter = null
       root = null
       return Promise.resolve()
     },
@@ -531,17 +395,17 @@ ${createVitePlugins(output)}
       },
     },
     build: {
-      outDir: 'dist',
+      outDir: 'dist',${output.vite.buildOptions.length ? `\n${indentLines(output.vite.buildOptions, 6)}` : ''}
     },
     server: {
       host: '0.0.0.0',
       port: Number(env.VITE_APP_PORT || 3000),
-      proxy: {
+      proxy: env.API_PROXY_TARGET ? {
         '/api': {
           changeOrigin: true,
-          target: 'http://localhost:3000',
+          target: env.API_PROXY_TARGET,
         },
-      },
+      } : undefined,
     },
     css: {
       preprocessorOptions: {
@@ -617,35 +481,4 @@ function indentLines(lines: string[], spaces: number): string {
     .flatMap(line => line.split('\n'))
     .map(line => (line ? `${prefix}${line}` : ''))
     .join('\n')
-}
-
-/**
- * 清理透明 Vite 配置不再需要的黑盒依赖。
- * @param targetDir 生成项目根目录
- * @throws {Error} 如果 package.json 读取或写入失败
- */
-function removeViteBlackBoxDependencies(targetDir: string): void {
-  const packageJsonPath = path.join(targetDir, 'package.json')
-  if (!fs.existsSync(packageJsonPath)) {
-    throw new Error(`生成项目缺少 package.json: ${packageJsonPath}`)
-  }
-
-  const packageJson = fs.readJsonSync(packageJsonPath) as PackageJson
-  removeDependencies(packageJson.dependencies)
-  removeDependencies(packageJson.devDependencies)
-  fs.writeFileSync(packageJsonPath, `${JSON.stringify(packageJson, null, 2)}\n`)
-}
-
-/**
- * 从依赖集合中删除脚手架黑盒 Vite 配置依赖。
- * @param dependencies package.json 中的依赖字段
- */
-function removeDependencies(dependencies?: Record<string, string>): void {
-  if (!dependencies) {
-    return
-  }
-
-  for (const dependency of REMOVED_VITE_BLACK_BOX_DEPS) {
-    delete dependencies[dependency]
-  }
 }

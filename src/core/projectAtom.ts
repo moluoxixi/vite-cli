@@ -30,11 +30,15 @@ export interface ProjectAtomViteContribution {
   plugins?: string[]
   pluginsByMainMode?: Partial<Record<MainRenderMode, string[]>>
   scssOptions?: string[]
+  buildOptions?: string[]
 }
 
 export interface ProjectAtom {
   id: string
-  main?: ProjectAtomMainContribution
+  main?: ProjectAtomMainContribution & {
+    /** Pinia 等可选状态库的插件。只在启用状态管理时注入。 */
+    appSetupWithStore?: string[]
+  }
   vite?: ProjectAtomViteContribution
 }
 
@@ -71,9 +75,10 @@ export async function loadProjectAtoms(templateDirs: string[]): Promise<ProjectA
 /**
  * 合并项目输出 atom。
  * @param atoms 按模板渲染顺序排列的 atom 列表
+ * @param store 是否启用框架的状态管理
  * @returns 可供 main/vite 渲染器消费的组合结果
  */
-export function composeProjectOutput(atoms: ProjectAtom[]): ProjectOutputComposition {
+export function composeProjectOutput(atoms: ProjectAtom[], store = false): ProjectOutputComposition {
   const output: ProjectOutputComposition = {
     atomIds: [],
     main: createEmptyMainContribution(),
@@ -87,7 +92,7 @@ export function composeProjectOutput(atoms: ProjectAtom[]): ProjectOutputComposi
     }
     seenAtomIds.add(atom.id)
     output.atomIds.push(atom.id)
-    mergeMainContribution(output.main, atom.main)
+    mergeMainContribution(output.main, atom.main, store)
     mergeViteContribution(output.vite, atom.vite)
   }
 
@@ -120,6 +125,7 @@ function createEmptyViteContribution(): Required<ProjectAtomViteContribution> {
     plugins: [],
     pluginsByMainMode: {},
     scssOptions: [],
+    buildOptions: [],
   }
 }
 
@@ -142,10 +148,12 @@ function assertProjectAtom(atom: ProjectAtom | undefined, atomPath: string): ass
  * 合并 main 贡献。
  * @param target 合并目标
  * @param source 当前 atom 的 main 贡献
+ * @param store 是否组合状态库相关代码
  */
 function mergeMainContribution(
   target: Required<ProjectAtomMainContribution>,
-  source?: ProjectAtomMainContribution,
+  source: ProjectAtom['main'],
+  store: boolean,
 ): void {
   if (!source) {
     return
@@ -156,6 +164,9 @@ function mergeMainContribution(
   }
   pushUnique(target.imports, source.imports)
   pushUnique(target.appSetup, source.appSetup)
+  if (store) {
+    pushUnique(target.appSetup, source.appSetupWithStore)
+  }
   pushUnique(target.appUses, source.appUses)
   pushUnique(target.afterAppUses, source.afterAppUses)
   pushUnique(target.setup, source.setup)
@@ -183,6 +194,7 @@ function mergeViteContribution(
     pushUnique(target.pluginsByMainMode[mainMode]!, plugins)
   }
   pushUnique(target.scssOptions, source.scssOptions)
+  pushUnique(target.buildOptions, source.buildOptions)
 }
 
 /**

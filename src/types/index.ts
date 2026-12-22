@@ -15,7 +15,7 @@ export type FrameworkType = 'vue' | 'react'
 /**
  * UI library type
  */
-export type UILibraryType = 'element-plus' | 'ant-design-vue' | 'ant-design'
+export type UILibraryType = 'element-plus' | 'ant-design-vue' | 'ant-design' | 'none'
 
 /**
  * Route mode type
@@ -39,10 +39,14 @@ export interface ProjectConfigType {
   author: string
   /** Framework type */
   framework: FrameworkType
-  /** UI library (feature name: element-plus | ant-design-vue | ant-design) */
+  /** UI library, or "none" for the framework-only layout */
   uiLibrary: UILibraryType
   /** Route mode (determines manualRoutes or pageRoutes feature) */
   routeMode: RouteModeType
+  /** Omitted in legacy presets, which always used the framework's store. */
+  store?: boolean
+  /** Omitted in legacy presets, which always included Tailwind. */
+  tailwind?: boolean
   /** Enable pinia feature (Vue) */
   pinia?: boolean
   /** Enable zustand feature (React) */

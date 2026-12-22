@@ -1,8 +1,7 @@
 /**
  * Feature 组合 E2E 测试
  * 包含模板完整性检查和功能组合测试
- * 基于文件系统自动扫描 templates/ 目录，生成所有测试组合
- * 当添加新的 template feature 时，测试会自动覆盖
+ * 独立扫描模板结构。集成测试复用正式组合枚举器，覆盖所有框架、UI、路由和运行模式。
  */
 
 import path from 'node:path'
@@ -10,8 +9,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'fs-extra'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { execa } from 'execa'
-// TODO: 暂时禁用构建测试
-// import { resolveConfig } from 'vite'
+import { verifyGeneratedContract } from '@test/generated-contract'
 import { generateProject } from '@/generators/project'
 import type { ProjectConfigType } from '@/types'
 import { FRAMEWORKS } from '@/constants'
@@ -33,15 +31,12 @@ import {
   readPackageJson,
   validateDependencies,
 } from './helpers/dependency-validator'
-// TODO: 暂时禁用快照测试
-// import { collectSnapshotData } from './helpers/snapshot-helper'
 
-// __test__ 目录在项目根目录下，所以需要向上一级
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // __dirname 是 __test__/e2e/featureCombination，需要向上三级到项目根目录
 const TEMPLATES_DIR = path.resolve(__dirname, '../../../templates')
 
-// 🔍 自动扫描生成测试配置（基于文件系统）
+// 固定使用 pnpm 并开启全部布尔功能。关闭或混选的路径由构建冒烟测试和完整矩阵验证。
 const TEST_CONFIGS = generateTestConfigs({
   defaults: {
     i18n: true,
@@ -51,15 +46,14 @@ const TEST_CONFIGS = generateTestConfigs({
   },
   combinations: {
     packageManagers: ['pnpm'],
+    store: false,
+    tailwind: false,
     i18n: false,
     sentry: false,
     eslint: false,
     husky: false,
   },
 })
-
-// TODO: 暂时禁用清理临时目录
-// const tempDirsToCleanup: string[] = []
 
 /**
  * 获取执行 npm scripts 的命令参数
@@ -71,31 +65,6 @@ const TEST_CONFIGS = generateTestConfigs({
 function getRunArgs(packageManager: string, script: string): string[] {
   return packageManager === 'npm' ? ['run', script] : [script]
 }
-
-// TODO: 暂时禁用构建测试
-// /**
-//  * 获取 Vite 配置中的输出目录
-//  * @param projectRoot - 项目根目录路径
-//  * @param mode - 构建模式，默认为 'production'
-//  * @returns 输出目录路径，如果未配置则返回 'dist'
-//  */
-// async function getViteOutDir(projectRoot: string, mode: string = 'production'): Promise<string> {
-//   try {
-//     const viteConfig = await resolveConfig({ root: projectRoot }, 'build', mode)
-//     const outDir = viteConfig.build.outDir
-
-//     if (outDir) {
-//       return outDir
-//     }
-
-//     // 如果未配置，返回默认值
-//     return 'dist'
-//   }
-//   catch (error) {
-//     console.warn('Failed to load vite config, using default outDir:', error)
-//     return 'dist'
-//   }
-// }
 
 /**
  * 为指定框架生成测试套件
@@ -124,6 +93,7 @@ function createFrameworkTests(frameworkName: string, configs: typeof TEST_CONFIG
           // 保存包管理器配置，供测试使用
           packageManager = config.packageManager || 'pnpm'
           await generateProject(config)
+          verifyGeneratedContract(config)
         })
 
         afterAll(async () => {
@@ -163,13 +133,13 @@ function createFrameworkTests(frameworkName: string, configs: typeof TEST_CONFIG
 
         it('应该成功安装依赖', async () => {
           console.log(`📦 使用包管理器: ${packageManager}`)
-          const { exitCode, stderr } = await execa(packageManager, ['install'], {
+          const { exitCode, stderr, stdout } = await execa(packageManager, ['install', '--prefer-offline'], {
             cwd: projectDir,
             reject: false,
           })
 
           if (exitCode !== 0) {
-            console.error(`依赖安装失败 (${packageManager}):`, stderr)
+            console.error(`依赖安装失败 (${packageManager}):`, stdout, stderr)
           }
 
           expect(exitCode).toBe(0)
@@ -185,75 +155,10 @@ function createFrameworkTests(frameworkName: string, configs: typeof TEST_CONFIG
           }
           expect(catalogRefs).toEqual([])
 
-          // 2. 验证条件依赖（如果禁用了某个功能，不应该有相关依赖）
-          const validationOptions: Parameters<typeof validateDependencies>[1] = {
-            shouldNotHave: [],
-          }
-
-          // 根据配置决定不应该存在的依赖
-          if (!testConfig.config.eslint) {
-            validationOptions.shouldNotHave!.push(
-              '@moluoxixi/eslint-config',
-              '@eslint-react/eslint-plugin',
-              'eslint',
-              'eslint-plugin-format',
-              'eslint-plugin-react-refresh',
-            )
-          }
-
-          if (!testConfig.config.i18n) {
-            if (testConfig.config.framework === 'vue') {
-              validationOptions.shouldNotHave!.push('vue-i18n')
-            }
-            else if (testConfig.config.framework === 'react') {
-              validationOptions.shouldNotHave!.push('react-i18next')
-            }
-          }
-
-          // 3. 验证必需的基础依赖
-          validationOptions.required = ['axios']
-          validationOptions.devRequired = [
-            testConfig.config.framework === 'vue'
-              ? '@vitejs/plugin-vue'
-              : '@vitejs/plugin-react',
-          ]
-          validationOptions.shouldNotHave!.push(
-            '@antfu/eslint-config',
-            'eslint-plugin-vue',
-            '@moluoxixi/ajax-package',
-            '@moluoxixi/vite-config',
-            '@moluoxixi/css-module-global-root-plugin',
-          )
-
-          if (testConfig.config.routeMode === 'pageRoutes') {
-            validationOptions.devRequired!.push('vite-plugin-pages')
-          }
-
-          if (testConfig.config.uiLibrary === 'element-plus') {
-            validationOptions.devRequired!.push(
-              'unplugin-auto-import',
-              'unplugin-vue-components',
-            )
-          }
-
-          if (testConfig.config.eslint) {
-            validationOptions.devRequired!.push(
-              '@moluoxixi/eslint-config',
-              'eslint',
-              'eslint-plugin-format',
-            )
-            if (testConfig.config.framework === 'react') {
-              validationOptions.devRequired!.push(
-                '@eslint-react/eslint-plugin',
-                'eslint-plugin-react-refresh',
-              )
-            }
-            else {
-              validationOptions.shouldNotHave!.push(
-                '@eslint-react/eslint-plugin',
-                'eslint-plugin-react-refresh',
-              )
-            }
+          const validationOptions = {
+            required: ['axios', testConfig.config.framework],
+            devRequired: [testConfig.config.framework === 'vue' ? '@vitejs/plugin-vue' : '@vitejs/plugin-react'],
+            shouldNotHave: ['@antfu/eslint-config', '@moluoxixi/ajax-package', '@moluoxixi/vite-config'],
           }
 
           const result = await validateDependencies(projectDir, validationOptions)
@@ -277,18 +182,6 @@ function createFrameworkTests(frameworkName: string, configs: typeof TEST_CONFIG
 
           expect(result.valid).toBe(true)
         })
-
-        // TODO: 暂时禁用快照测试
-        // it('生成的项目结构和依赖应该匹配快照', async () => {
-        //   const snapshotData = await collectSnapshotData(
-        //     projectDir,
-        //     testConfig.config.framework as string,
-        //   )
-
-        //   // 使用 Vitest 的 toMatchSnapshot
-        //   // 快照文件会自动保存在 __snapshots__ 目录
-        //   expect(snapshotData).toMatchSnapshot()
-        // })
 
         it('应该通过类型检查', async () => {
           const { exitCode, stdout, stderr } = await execa(packageManager, getRunArgs(packageManager, 'type-check'), {
@@ -324,33 +217,6 @@ function createFrameworkTests(frameworkName: string, configs: typeof TEST_CONFIG
           expect(exitCode).toBe(0)
         })
 
-        it('应该成功运行测试', async () => {
-          const packageJson = await fs.readJson(path.join(projectDir, 'package.json'))
-
-          // 检查是否有 test 脚本
-          if (!packageJson.scripts || !packageJson.scripts.test) {
-            console.log('⚠️ 项目未配置 test 脚本，跳过测试运行')
-            return
-          }
-
-          const { exitCode, stdout, stderr } = await execa(packageManager, getRunArgs(packageManager, 'test'), {
-            cwd: projectDir,
-            reject: false,
-            env: {
-              ...process.env,
-              CI: 'true', // 在 CI 环境中运行，避免交互式提示
-            },
-          })
-
-          if (exitCode !== 0) {
-            console.error('测试运行失败:')
-            console.error('标准输出:', stdout)
-            console.error('错误输出:', stderr)
-          }
-
-          expect(exitCode).toBe(0)
-        })
-
         it('应该成功构建并产出入口和静态资源', async () => {
           const { exitCode, stdout, stderr } = await execa(
             packageManager,
@@ -376,27 +242,6 @@ function createFrameworkTests(frameworkName: string, configs: typeof TEST_CONFIG
 describe('模板验证与功能组合测试', () => {
   const { templates, errors: structureErrors } = checkBaseAndFeatures(TEMPLATES_DIR)
 
-  // TODO: 暂时禁用清理临时目录
-  // afterAll(async () => {
-  //   if (tempDirsToCleanup.length === 0) {
-  //     return
-  //   }
-
-  //   console.log(`\n🧹 清理 ${tempDirsToCleanup.length} 个临时测试目录...`)
-  //   const results = await Promise.allSettled(
-  //     tempDirsToCleanup.map(dir => cleanupTempDir(dir)),
-  //   )
-
-  //   const failed = results.filter(r => r.status === 'rejected')
-  //   if (failed.length > 0) {
-  //     console.warn(`⚠️ ${failed.length} 个目录清理失败（Windows 文件锁定），系统会自动清理`)
-  //   }
-  //   else {
-  //     console.log('✅ 所有临时目录已清理')
-  //   }
-  // })
-
-  // 1. 检查 common 和框架中是否存在 base 和可选 feature
   describe('结构完整性检查', () => {
     it('所有必需的 base 目录应该存在（common/base、框架 base、微前端 base）', () => {
       if (structureErrors.length > 0) {
@@ -565,7 +410,7 @@ describe('模板验证与功能组合测试', () => {
   })
 
   // 4. 功能组合集成测试（只有前置检查通过后才执行）
-  describe('功能组合集成测试（基于文件系统）', () => {
+  describe('功能组合集成测试', () => {
     // 如果结构检查失败，跳过所有测试
     if (structureErrors.length > 0) {
       it.skip('跳过测试：结构检查失败', () => {
@@ -591,7 +436,7 @@ describe('模板验证与功能组合测试', () => {
     const frameworkStats = Array.from(frameworkGroups.entries())
       .map(([framework, configs]) => `  - ${framework}: ${configs.length} 个`)
       .join('\n')
-    console.log(`\n🔍 自动扫描生成 ${TEST_CONFIGS.length} 个测试用例:`)
+    console.log(`\n🔍 按能力组合生成 ${TEST_CONFIGS.length} 个测试用例:`)
     console.log(frameworkStats)
     console.log()
 

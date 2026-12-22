@@ -1,8 +1,5 @@
 {
   "dependencies": {
     "vite-plugin-qiankun": "^1.0.15"
-  },
-  "devDependencies": {
-    "vite": "6.2.4"
   }
 }

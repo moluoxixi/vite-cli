@@ -6,7 +6,7 @@
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fs from 'fs-extra'
-import { renderTemplate, updatePackageJsonMetadata } from '@/core/template'
+import { renderTemplate, renderTemplateLayers, updatePackageJsonMetadata } from '@/core/template'
 
 // 测试用临时目录
 let tempDir: string
@@ -25,6 +25,43 @@ afterEach(async () => {
   if (await fs.pathExists(tempDir)) {
     await fs.remove(tempDir)
   }
+})
+
+describe('renderTemplateLayers', () => {
+  it.each(['src/main.ts', 'src/main.tsx', 'vite.config.ts', 'README.md'])('防止静默替换生成器产出的 %s', (file) => {
+    fs.outputFileSync(path.join(srcDir, 'extra', file), 'template')
+    expect(() => renderTemplateLayers(srcDir, ['extra'], destDir)).toThrow(`${file} (生成器 -> extra)`)
+  })
+
+  it('拒绝在生产与开发两组中重复声明同一依赖', () => {
+    fs.outputJsonSync(path.join(srcDir, 'base/package.json'), { dependencies: { vue: '^3.5' } })
+    fs.outputJsonSync(path.join(srcDir, 'extra/package.json'), { devDependencies: { vue: '^3.4' } })
+    expect(() => renderTemplateLayers(srcDir, ['base', 'extra'], destDir)).toThrow('依赖分组冲突: vue')
+  })
+
+  it('在重命名后检查同名文件并报告两个来源', () => {
+    fs.outputFileSync(path.join(srcDir, 'base', '_gitignore'), 'base')
+    fs.outputFileSync(path.join(srcDir, 'extra', '.gitignore'), 'extra')
+    expect(() => renderTemplateLayers(srcDir, ['base', 'extra'], destDir))
+      .toThrow('.gitignore (base -> extra)')
+    expect(fs.readFileSync(path.join(destDir, '.gitignore'), 'utf8')).toBe('base')
+  })
+
+  it('仅允许指定层替换框架入口组件', () => {
+    fs.outputFileSync(path.join(srcDir, 'vue/base/src/App.vue'), 'plain')
+    fs.outputFileSync(path.join(srcDir, 'vue/features/element-plus/src/App.vue'), 'element')
+    renderTemplateLayers(srcDir, ['vue/base', 'vue/features/element-plus'], destDir)
+    expect(fs.readFileSync(path.join(destDir, 'src/App.vue'), 'utf8')).toBe('element')
+    expect(() => renderTemplateLayers(srcDir, ['vue/features/element-plus', 'vue/base'], destDir))
+      .toThrow('模板文件冲突')
+  })
+
+  it.each(['dependencies', 'devDependencies', 'scripts'])('拒绝 %s 冲突', (section) => {
+    fs.outputJsonSync(path.join(srcDir, 'first/package.json'), { [section]: { x: 'one' } })
+    fs.outputJsonSync(path.join(srcDir, 'second/package.json'), { [section]: { x: 'two' } })
+    expect(() => renderTemplateLayers(srcDir, ['first', 'second'], destDir))
+      .toThrow(`${section}.x (one -> two)`)
+  })
 })
 
 describe('renderTemplate', () => {
@@ -192,13 +229,9 @@ describe('renderTemplate', () => {
         .toThrow('不安全的路径')
     })
 
-    it('应该拒绝不安全的文件名', () => {
-      fs.writeFileSync(path.join(srcDir, 'normal.txt'), 'content')
-      // 创建一个包含 .. 的目录来测试
-      const maliciousDir = path.join(srcDir, 'test')
-      fs.mkdirSync(maliciousDir)
-      // 这里我们测试的是 renderTemplate 会验证路径
-      expect(() => renderTemplate(srcDir, destDir)).not.toThrow()
+    it('不跟随模板内的目录链接', () => {
+      fs.symlinkSync(destDir, path.join(srcDir, 'link'), 'junction')
+      expect(() => renderTemplate(srcDir, destDir)).toThrow('不允许符号链接')
     })
 
     it('应该在源文件不存在时抛出错误', () => {

@@ -1,150 +1,67 @@
-# Vite CLI 测试套件
+# 脚手架测试
 
-测试代码作为独立的 pnpm workspace 包运行，覆盖脚手架单元逻辑、模板叠加、生成项目构建、浏览器运行时和完整合法组合矩阵。
+从仓库根目录执行。建议使用 Node.js 24 LTS，先用仓库指定的 pnpm 安装依赖。浏览器套件需要 Chromium，完整矩阵还需要 npm 10 和 Yarn Classic 1.22.22。
 
-## 目录结构
-
-```text
-__test__/
-├── helpers/
-│   └── test-utils.ts
-├── unit/
-│   ├── core/
-│   ├── generators/
-│   ├── helpers/
-│   └── utils/
-├── e2e/
-│   ├── featureCombination/
-│   │   ├── feature-combination.spec.ts
-│   │   └── helpers/
-│   ├── build-smoke.spec.ts
-│   ├── full-matrix.spec.ts
-│   ├── husky-hooks.spec.ts
-│   ├── qiankun-lifecycle.spec.ts
-│   └── standard-browser.spec.ts
-├── package.json
-├── tsconfig.json
-└── vitest.config.ts
-```
-
-## 测试分层
-
-### 单元测试
-
-单元测试覆盖 capability registry、配置归一化、生成前拒绝非法组合、atom 合并、最终输出、模板渲染、依赖排序和文件辅助函数。
-
-非法配置测试会验证 `emptyDir()`、模板渲染和最终输出均未执行，确保错误不会清空已有目标目录。
-
-### 快速 E2E
-
-`pnpm test:e2e` 不包含 384 组合全矩阵，包含以下可执行验证：
-
-- 模板结构、导入边界和依赖声明检查。
-- Vue/React × standard/qiankun × manualRoutes/pageRoutes 的 8 个代表项目。
-- 8 个项目的 install、type-check、ESLint 和 build smoke。
-- Vue/React × 两种路由的 4 个 standard 浏览器场景。
-- Vue/React × 两种路由的 4 个真实 qiankun host 场景，验证嵌套 activeRule、mount、unmount 和 remount。
-- ESLint 开启和关闭时的 2 个真实 Husky 提交场景。
-
-浏览器测试同时收集 page error、console error、失败请求和 HTTP 错误响应；standard 产物还验证 `/app/` base 下的页面和静态资源。
-快速 E2E 先执行 core 用例，再用单 worker 顺序执行两个浏览器文件，避免依赖安装、Vite 冷启动和浏览器渲染互相争抢资源。
-
-### 完整合法组合矩阵
-
-`pnpm test:matrix` 从 capability registry 推导组合域，不扫描目录来决定哪些能力可选。当前共有 384 个合法组合：
-
-```text
-2 framework
-× 1 framework-specific UI
-× 2 route mode
-× 2 runtime mode (standard / qiankun)
-× 3 package manager
-× 2^4 optional feature state (i18n / sentry / eslint / husky)
-= 384
-```
-
-每个组合真实执行：
-
-1. 生成项目并验证入口、依赖和 standard/qiankun 纯净性。
-2. 使用所选 pnpm、npm 或 Yarn 安装依赖。
-3. 运行类型检查。
-4. 启用 ESLint 时运行生成项目的 ESLint。
-5. 构建并验证 `/app/assets/*.js` 和 `dist/assets`。
-
-npm 使用在线优先的 registry metadata，避免旧缓存把合法 semver range 解析到 registry 中不存在的版本；pnpm 和 Yarn 使用离线优先并在缓存未命中时访问 registry。
-
-## 运行命令
-
-从仓库根目录运行：
-
-```bash
-# 单元测试
-pnpm test:unit
-
-# 快速 E2E，不含 full matrix
-pnpm test:e2e
-
-# 单元测试 + 快速 E2E
-pnpm test
-
-# 完整 384 组合
-pnpm test:matrix
-
-# 类型检查与 lint
-pnpm type-check
-pnpm lint
-```
-
-浏览器用例需要 Chromium：
-
-```bash
+```sh
+pnpm install --frozen-lockfile
 pnpm --filter @moluoxixi/vite-cli-test exec playwright install chromium
 ```
 
-## 矩阵分片
+也可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 指向本机可执行的 Chromium。默认使用 Playwright 下载的版本。
 
-CI 将 384 个组合拆成 12 个互斥 shard，每个 shard 32 个组合：
+## 按验证目的选择命令
 
-```powershell
-$env:MATRIX_SHARD_COUNT='12'
-$env:MATRIX_SHARD_INDEX='0'
+| 命令 | 验证范围 |
+| --- | --- |
+| `pnpm type-check`、`pnpm lint` | CLI、测试、展厅及装配脚本 |
+| `pnpm test:unit` | 包括真实 CLI 子进程、预设、生成保护、Axios 请求、Vite 环境、展厅和工作流 |
+| `pnpm test:generation` | 全部 3,072 组分别用原始输入和重排后的预设输入生成项目，逐文件比较字节并校验依赖、README 和入口。无需安装生成项目 |
+| `pnpm test:pack` | 编译 CLI，实际执行 pnpm pack，临时目录中用 npm 安装压缩包，运行安装后的 create-app 可执行文件 |
+| `pnpm test:build-smoke` | 两框架的精简项目，以及两类路由和两种运行模式的代表工程 |
+| `pnpm test:e2e` | 包含构建冒烟测试、16 个全功能 pnpm 组合、Git Hooks、本地浏览器及 StackBlitz 文本载荷验证 |
+| `pnpm test` | 单元测试和普通 E2E。全量生成、打包测试和完整矩阵有独立命令 |
+| `pnpm test:matrix` | 对每个预设分别执行生成、安装、类型检查、ESLint、构建和产物检查 |
+
+浏览器套件验证普通项目的首页、菜单和深层路由，qiankun 宿主内带路径前缀的挂载、卸载和再次挂载，以及还原 StackBlitz 载荷后实际运行的 Vite 项目。Windows 默认跳过 StackBlitz 本地进程验证，可设置 `STACKBLITZ_RUNTIME_FORCE=true` 启用。远端编辑器和 Preview iframe 仍需在真实发布后另行验证。
+
+Git Hooks 测试在一次性临时 Git 仓库内提交文件。CLI 创建项目时不会替用户创建提交。
+
+## 完整矩阵和分片
+
+`src/core/capabilities.ts` 维护可选能力，`src/core/configMatrix.ts` 枚举全部组合。两个框架各有两种 UI 选择、两种路由、两种运行模式、三种包管理器，加上状态库、Tailwind CSS、国际化、Sentry、ESLint、Husky 六个布尔开关，共 `2 × 2 × 2 × 2 × 3 × 2⁶ = 3072` 组。原有 384 组仍使用 v1 标识，其他组合使用 v2。
+
+矩阵为每个项目安装自己的依赖。启用 ESLint 时运行生成项目自带的 `lint:eslint`。关闭时从工作区加载相同框架的社区规则，在生成目录执行检查。Yarn Classic 的安装使用互斥锁。并发运行的 Yarn 命令还会关闭共享 V8 脚本编译缓存，依赖包下载缓存仍然可用。该设置只作用于矩阵的测试进程。
+
+```sh
+# 单个组合，用于调试
+MATRIX_SHARD_COUNT=3072 MATRIX_SHARD_INDEX=0 pnpm test:matrix
+
+# 与 CI 一致的第一个分片
+MATRIX_SHARD_COUNT=12 MATRIX_SHARD_INDEX=0 pnpm test:matrix
+
+# 完整矩阵，需预留较长运行时间
 pnpm test:matrix
 ```
 
-`MATRIX_SHARD_INDEX` 的合法范围是 `0..MATRIX_SHARD_COUNT-1`。分配规则为全局组合索引对 shard 数取模，因此所有 shard 的并集恰好覆盖完整矩阵且互不重复。
+CI 的 12 个分片按矩阵下标取余，编号 0 到 11，各有 256 组。分片数量和下标必须是有效整数。组合顺序可能随能力更新，定位项目优先记录预设标识。
 
-## 关键契约
+## 展厅制品
 
-- Vue 只生成 `src/main.ts`，React 只生成 `src/main.tsx`。
-- standard 产物不得包含 qiankun import、依赖或生命周期代码。
-- qiankun 产物必须支持独立运行和真实 host 生命周期。
-- `manualRoutes` 与 `pageRoutes` 必须恰好启用一个。
-- Vue 固定投影到 Pinia，React 固定投影到 Zustand。
-- Vue UI 为 Element Plus，React UI 为 Ant Design。
-- 生成项目不得残留 `catalog:`、`atom.mjs`、内部 `src/main/` 或 `vite/` loader 目录。
-- 生成项目不得依赖 `@moluoxixi/vite-config`。
-- Husky 与 ESLint 可以独立选择；没有 ESLint binary 时 pre-commit 不执行 lint-staged。
+设置 `MATRIX_EXPORT_DIR` 后，每个通过检查的组合输出 `entries/<slug>/`。每组都包含独立构建的 `demo/`、保留锁文件的 `source.zip`、`stackblitz.json` 和 `metadata.json`。ZIP 与在线编辑载荷共用源码清单。后者固定用 pnpm 启动，省略锁文件，通过启动命令恢复根环境文件，并为 qiankun 设置独立预览。
 
-## 执行策略
+```sh
+MATRIX_SHARD_COUNT=12 MATRIX_SHARD_INDEX=0 \
+  MATRIX_EXPORT_DIR="$PWD/.gallery-shards/template-gallery-shard-0" \
+  TEMPLATE_GALLERY_BASE_PATH=/vite-cli/ pnpm test:matrix
+```
 
-Vitest 默认配置：
+本地装配前先为 12 个分片分别导出。默认提交标识为 `local`。Pages 从同一次成功发布下载版本文件并设置 `GALLERY_CLI_VERSION_FILE`。本地也可传入确切的 `GALLERY_CLI_VERSION` 测试命令复制，未提供版本时隐藏复制入口。
 
-- 每个测试最多 10 分钟。
-- hook 最多 3 分钟。
-- 网络型 E2E 允许重试 1 次。
-- core 用例的 `maxWorkers` 和 `maxConcurrency` 均为 2；浏览器阶段使用单 worker。
-- Windows 使用 `forks` 隔离文件监视器，其他平台使用 `threads`。
-- JUnit 输出到 `__test__/test-results/junit.xml`。
+```sh
+pnpm gallery:build
+GALLERY_COMMIT=local GALLERY_BASE_PATH=/vite-cli/ pnpm gallery:assemble
+```
 
-完整矩阵会进行大量真实安装，必须预留网络和磁盘空间。临时项目位于系统临时目录，测试在 `finally` 中清理，并校验待删除目录必须位于系统临时目录且名称属于当前测试前缀。
+装配时检查分片编号、所有预设、提交、URL、版本和制品。仅包管理器、ESLint 或 Git Hooks 不同的组合共用一份演示资源，保留原链接、查询参数、路由、独立 ZIP 和 StackBlitz。站点体积默认上限为 900 MiB。
 
-## CI
-
-`.github/workflows/ci.yml` 使用固定 Node 22.14.0、npm 10.9.0、Yarn 1.22.22 和根 `pnpm-lock.yaml`：
-
-- lint 与 type-check。
-- 240 个单元测试。
-- Ubuntu、Windows、macOS 快速 E2E。
-- Ubuntu 上的 12 个 full-matrix shard。
-
-根锁文件必须提交，否则 `pnpm install --frozen-lockfile` 会在干净 checkout 中失败。
+装配使用与输出目录同级的临时目录。所有检查通过后才替换 `.gallery-site/`。用 `GALLERY_OUTPUT_DIR` 指定其他路径时，请选择新目录、空目录或上一次装配生成的站点目录。

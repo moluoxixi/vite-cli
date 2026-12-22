@@ -34,8 +34,8 @@ describe('项目能力注册表', () => {
   it('只公开已经完成的能力', () => {
     expect(FRAMEWORKS).toEqual(['vue', 'react'])
     expect(UI_LIBRARIES).toEqual({
-      vue: ['element-plus'],
-      react: ['ant-design'],
+      vue: ['element-plus', 'none'],
+      react: ['ant-design', 'none'],
     })
     expect(ROUTE_MODES).toEqual(['pageRoutes', 'manualRoutes'])
     expect(MICRO_FRONTEND_ENGINES).toEqual(['qiankun'])
@@ -49,12 +49,27 @@ describe('项目能力注册表', () => {
 describe('normalizeProjectConfig', () => {
   it('从 framework 和 routeMode 生成唯一的 feature 标志', () => {
     expect(normalizeProjectConfig(createConfig())).toMatchObject({
+      store: true,
+      tailwind: true,
       pinia: true,
       zustand: false,
       manualRoutes: true,
       pageRoutes: false,
       microFrontendEngine: undefined,
     })
+  })
+
+  it.each(['vue', 'react'] as const)('%s 可以关闭 UI、状态库和 Tailwind', (framework) => {
+    expect(normalizeProjectConfig(createConfig({
+      framework,
+      uiLibrary: 'none',
+      store: false,
+      tailwind: false,
+    }))).toMatchObject({ pinia: false, zustand: false, tailwind: false })
+  })
+
+  it.each(['store', 'tailwind', 'i18n', 'sentry', 'eslint', 'husky', 'microFrontend'])('拒绝非布尔的 %s', (feature) => {
+    expect(() => normalizeProjectConfig(createConfig({ [feature]: 'false' }))).toThrow(feature)
   })
 
   it('接受 Vue qiankun 配置', () => {
@@ -88,6 +103,8 @@ describe('normalizeProjectConfig', () => {
     ['framework 不支持的 UI', { uiLibrary: 'ant-design-vue' }, 'uiLibrary'],
     ['冲突的 route feature', { manualRoutes: false }, 'manualRoutes'],
     ['冲突的 state feature', { zustand: true }, 'zustand'],
+    ['禁用状态仍开启 pinia', { store: false, pinia: true }, 'pinia'],
+    ['选择了其他框架的 UI', { framework: 'react', uiLibrary: 'element-plus' }, 'uiLibrary'],
     ['缺失微前端 engine', { microFrontend: true }, '必须提供 microFrontendEngine'],
     [
       '未开放的微前端 engine',

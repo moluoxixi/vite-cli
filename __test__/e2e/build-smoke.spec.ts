@@ -15,6 +15,16 @@ const CASES: Array<{
   overrides: Partial<ProjectConfigType>
 }> = [
   {
+    name: 'Vue 最小项目',
+    prefix: 'vue-minimal',
+    overrides: { uiLibrary: 'none', store: false, tailwind: false, routeMode: 'pageRoutes' },
+  },
+  {
+    name: 'React 最小项目',
+    prefix: 'react-minimal',
+    overrides: { framework: 'react', uiLibrary: 'none', store: false, tailwind: false, routeMode: 'manualRoutes' },
+  },
+  {
     name: 'Vue manualRoutes 标准项目',
     prefix: 'vue-standard-manual',
     overrides: { routeMode: 'manualRoutes' },
@@ -95,7 +105,7 @@ async function expectGeneratedProjectToBuild(config: ProjectConfigType): Promise
     cwd: config.targetDir,
     reject: false,
   })
-  expect(install.exitCode, install.stderr).toBe(0)
+  expect(install.exitCode, `${install.stdout}\n${install.stderr}`).toBe(0)
 
   const typeCheck = await execa('pnpm', ['type-check'], {
     cwd: config.targetDir,

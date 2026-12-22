@@ -8,18 +8,19 @@
             Vite 模板展厅
           </h1>
           <p class="m-0 mt-px text-xs leading-[18px] text-slate-500">
-            {{ manifest?.count || 0 }} 个已验证组合
+            {{ manifest?.count || 0 }} 个{{ manifest?.commit === 'development' ? '本地' : '已验证' }}组合
           </p>
         </div>
       </div>
       <div class="flex items-center gap-2.5">
         <ElTag v-if="manifest" class="max-[680px]:hidden!" effect="plain" type="info">
-          {{ manifest.commit.slice(0, 7) }}
+          <span v-if="manifest.cliVersion">CLI v{{ manifest.cliVersion }} · </span>{{ manifest.commit.slice(0, 7) }}
         </ElTag>
         <ElButton
           tag="a"
           class="max-[430px]:w-10! max-[430px]:px-2!"
-          href="https://github.com/moluoxixi-template/vite-cli"
+          href="https://github.com/moluoxixi/vite-cli"
+          aria-label="GitHub 仓库"
           target="_blank"
           rel="noreferrer"
           :icon="GitBranch"
@@ -35,7 +36,8 @@
         :prefix-icon="Search"
         clearable
         class="w-full max-w-[620px]"
-        placeholder="搜索模板名称、框架或组件库"
+        aria-label="搜索模板名称、框架或组件库"
+        placeholder="搜索模板或框架"
       />
       <ElButton class="hidden! max-[900px]:inline-flex!" :icon="SlidersHorizontal" @click="filtersOpen = true">
         筛选
@@ -97,7 +99,7 @@
         </ElEmpty>
 
         <div v-else class="overflow-hidden rounded-md border border-slate-200 bg-white">
-          <article v-for="entry in visibleEntries" :key="entry.slug" class="grid min-h-[76px] grid-cols-[34px_minmax(0,1fr)_58px_124px] items-center gap-3 border-b border-slate-200 px-3.5 py-2 last:border-b-0 hover:bg-slate-50 max-[680px]:min-h-0 max-[680px]:grid-cols-[32px_minmax(0,1fr)] max-[680px]:items-start max-[680px]:gap-x-3 max-[680px]:gap-y-2 max-[680px]:px-3">
+          <article v-for="entry in visibleEntries" :key="entry.slug" class="grid min-h-[76px] grid-cols-[34px_minmax(0,1fr)_58px_auto] items-center gap-3 border-b border-slate-200 px-3.5 py-2 last:border-b-0 hover:bg-slate-50 max-[680px]:min-h-0 max-[680px]:grid-cols-[32px_minmax(0,1fr)] max-[680px]:items-start max-[680px]:gap-x-3 max-[680px]:gap-y-2 max-[680px]:px-3">
             <div
               class="grid size-8 place-items-center rounded-md"
               :class="entry.config.framework === 'vue' ? 'bg-emerald-50 text-emerald-700' : 'bg-cyan-50 text-cyan-700'"
@@ -114,29 +116,20 @@
                 target="_blank"
                 rel="noreferrer"
               >
-                {{ frameworkTitle(entry) }} · {{ uiLibraryTitle(entry) }}
+                {{ displayLabel(entry.config.framework) }} · {{ displayLabel(entry.config.uiLibrary) }}
               </a>
-              <div class="flex flex-wrap gap-1.5 max-[680px]:max-h-7 max-[680px]:overflow-hidden">
+              <div class="mt-1 flex flex-wrap gap-1.5">
                 <ElTag size="small" effect="plain">
-                  {{ runtimeLabel(entry) }}
+                  {{ displayLabel(getEntryRuntime(entry)) }}
                 </ElTag>
                 <ElTag size="small" effect="plain">
-                  {{ routeLabel(entry) }}
+                  {{ displayLabel(entry.config.routeMode) }}
                 </ElTag>
                 <ElTag size="small" effect="plain" type="warning">
                   {{ entry.config.packageManager }}
                 </ElTag>
-                <ElTag v-if="entry.config.i18n" size="small" effect="plain" type="success">
-                  i18n
-                </ElTag>
-                <ElTag v-if="entry.config.sentry" size="small" effect="plain" type="success">
-                  Sentry
-                </ElTag>
-                <ElTag v-if="entry.config.eslint" size="small" effect="plain" type="success">
-                  ESLint
-                </ElTag>
-                <ElTag v-if="entry.config.husky" size="small" effect="plain" type="success">
-                  Husky
+                <ElTag v-for="feature in featureLabels(entry)" :key="feature" size="small" effect="plain" type="success">
+                  {{ feature }}
                 </ElTag>
               </div>
             </div>
@@ -145,7 +138,8 @@
               {{ formatBytes(entry.sizes.sourceZip) }}
             </div>
 
-            <div class="flex items-center justify-end gap-1 max-[680px]:col-start-2 max-[680px]:justify-start max-[680px]:mt-0.5">
+            <div class="flex flex-wrap items-center justify-end gap-1 [&_.el-button]:ml-0! max-[680px]:col-start-2 max-[680px]:justify-start max-[680px]:mt-0.5">
+              <CopyPresetCommand v-if="manifest?.cliVersion" :entry="entry" :cli-version="manifest.cliVersion" />
               <ElTooltip content="打开在线 Demo" placement="top">
                 <ElButton
                   tag="a"
@@ -210,7 +204,7 @@
 </template>
 
 <script setup lang="ts">
-import type { TemplateGalleryEntry, TemplateGalleryManifest } from '@cli/core/templateGallery'
+import type { TemplateGalleryManifest } from '@cli/core/templateGallery'
 
 import {
   Atom,
@@ -224,21 +218,25 @@ import {
   SlidersHorizontal,
   Triangle,
 } from '@lucide/vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 
+import { BOOLEAN_FEATURES } from '@cli/core/capabilities'
 import { parseTemplateGalleryManifest } from '@cli/core/templateGallery'
+import CopyPresetCommand from '@/components/CopyPresetCommand.vue'
 import FilterPanel from '@/components/FilterPanel.vue'
 import { useGalleryQuery } from '@/composables/useGalleryQuery'
 import {
   createArtifactUrl,
   createGalleryFilterOptions,
   createStackBlitzLaunchUrl,
+  displayLabel,
+  featureLabels,
   filterGalleryEntries,
   formatBytes,
   getEntryRuntime,
 } from '@/lib/gallery'
 
-const manifest = ref<TemplateGalleryManifest>()
+const manifest = shallowRef<TemplateGalleryManifest>()
 const loading = ref(true)
 const loadError = ref('')
 const filtersOpen = ref(false)
@@ -260,10 +258,7 @@ const activeFilterCount = computed(() => {
     filters.runtime,
     filters.routeMode,
     filters.packageManager,
-    filters.i18n === 'all' ? '' : filters.i18n,
-    filters.sentry === 'all' ? '' : filters.sentry,
-    filters.eslint === 'all' ? '' : filters.eslint,
-    filters.husky === 'all' ? '' : filters.husky,
+    ...BOOLEAN_FEATURES.map(key => filters[key] !== 'all'),
   ].filter(Boolean).length
 })
 
@@ -290,21 +285,5 @@ async function loadManifest(): Promise<void> {
   finally {
     loading.value = false
   }
-}
-
-function frameworkTitle(entry: TemplateGalleryEntry): string {
-  return entry.config.framework === 'vue' ? 'Vue 3' : 'React'
-}
-
-function uiLibraryTitle(entry: TemplateGalleryEntry): string {
-  return entry.config.uiLibrary === 'element-plus' ? 'Element Plus' : 'Ant Design'
-}
-
-function routeLabel(entry: TemplateGalleryEntry): string {
-  return entry.config.routeMode === 'pageRoutes' ? '文件系统路由' : '手动路由'
-}
-
-function runtimeLabel(entry: TemplateGalleryEntry): string {
-  return getEntryRuntime(entry) === 'standard' ? 'Standard' : 'qiankun'
 }
 </script>

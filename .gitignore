@@ -3,9 +3,6 @@ typings
 .codegraph
 .runtime-templates
 
-# rules(可选)
-.cursor
-
 # 依赖（可选）
 *-lock.yaml
 !/pnpm-lock.yaml
@@ -13,6 +10,11 @@ typings
 # 测试产物
 .playwright-mcp
 __test__/test-results/
+/.gallery-export/
+/.gallery-shards/
+/.gallery-release/
+/.gallery-site/
+/.gallery-build-*/
 
 # Sentry配置
 .env.sentry-build-plugin

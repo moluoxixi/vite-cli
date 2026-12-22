@@ -29,6 +29,19 @@ afterEach(async () => {
 })
 
 describe('matrix artifact export', () => {
+  it('排除维护目录、开发机变量和生成器内部文件', async () => {
+    const internal = ['.cursor/rules/test.mdc', 'ai/plans/test.md', 'AGENTS.md', '.gitmodules', '.env.local', '.env.production.local', '.trellis/workflow.md', 'atom.mjs']
+    for (const file of internal) {
+      await fs.outputFile(path.join(projectDir, file), 'internal')
+    }
+    const sources = (await collectSourceEntries(projectDir)).map(entry => entry.relativePath)
+    for (const file of internal) {
+      expect(sources).not.toContain(file)
+    }
+    expect(sources).toContain('.env.development')
+    expect(sources).toContain('.env')
+  })
+
   it('从同一源码集合导出 Demo、ZIP、StackBlitz 和 metadata', async () => {
     const config = createConfig(projectDir)
     const metadata = await exportMatrixArtifacts({

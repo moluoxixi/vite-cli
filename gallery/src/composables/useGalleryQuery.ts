@@ -1,5 +1,6 @@
 import type { GalleryFilters, ToggleFilter } from '@/types'
 
+import { BOOLEAN_FEATURES } from '@cli/core/capabilities'
 import { reactive, ref, watch } from 'vue'
 
 const TOGGLE_VALUES = new Set<ToggleFilter>(['all', 'on', 'off'])
@@ -12,6 +13,8 @@ export const DEFAULT_FILTERS: GalleryFilters = {
   runtime: '',
   routeMode: '',
   packageManager: '',
+  store: 'all',
+  tailwind: 'all',
   i18n: 'all',
   sentry: 'all',
   eslint: 'all',
@@ -21,17 +24,17 @@ export const DEFAULT_FILTERS: GalleryFilters = {
 export function useGalleryQuery() {
   const params = new URLSearchParams(window.location.search)
   const filters = reactive<GalleryFilters>({
+    ...DEFAULT_FILTERS,
     search: params.get('q') || '',
     framework: params.get('framework') || '',
     uiLibrary: params.get('ui') || '',
     runtime: params.get('runtime') || '',
     routeMode: params.get('route') || '',
     packageManager: params.get('pm') || '',
-    i18n: readToggle(params, 'i18n'),
-    sentry: readToggle(params, 'sentry'),
-    eslint: readToggle(params, 'eslint'),
-    husky: readToggle(params, 'husky'),
   })
+  for (const key of BOOLEAN_FEATURES) {
+    filters[key] = readToggle(params, key)
+  }
   const page = ref(readPositiveInteger(params.get('page'), 1))
   const pageSize = ref(readGalleryPageSize(params.get('size')))
 
@@ -74,10 +77,9 @@ function syncQuery(filters: GalleryFilters, page: number, pageSize: number): voi
   setWhen(params, 'runtime', filters.runtime)
   setWhen(params, 'route', filters.routeMode)
   setWhen(params, 'pm', filters.packageManager)
-  setWhen(params, 'i18n', filters.i18n === 'all' ? '' : filters.i18n)
-  setWhen(params, 'sentry', filters.sentry === 'all' ? '' : filters.sentry)
-  setWhen(params, 'eslint', filters.eslint === 'all' ? '' : filters.eslint)
-  setWhen(params, 'husky', filters.husky === 'all' ? '' : filters.husky)
+  for (const key of BOOLEAN_FEATURES) {
+    setWhen(params, key, filters[key] === 'all' ? '' : filters[key])
+  }
   setWhen(params, 'page', page === 1 ? '' : String(page))
   setWhen(params, 'size', pageSize === 10 ? '' : String(pageSize))
   const query = params.toString()

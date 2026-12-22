@@ -1,7 +1,3 @@
-/**
- * API 服务导出
- */
-
-export * from './services/example'
-export * from './services/user'
-export * from './types'
+export { request } from './request'
+export { getExampleList } from './services/example'
+export type { ExampleItem } from './services/example'

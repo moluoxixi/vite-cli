@@ -7,11 +7,13 @@ import { parse } from 'yaml'
 interface WorkflowStep {
   name?: string
   uses?: string
+  run?: string
   with?: Record<string, unknown>
 }
 
 interface WorkflowJob {
   env?: Record<string, unknown>
+  outputs?: Record<string, unknown>
   if?: string
   needs?: string | string[]
   permissions?: Record<string, string>
@@ -46,6 +48,27 @@ describe('template gallery workflows', () => {
     expect(uploadStep?.with?.['retention-days']).toBe(14)
   })
 
+  it('发布固定在通过矩阵的源提交，仅允许分支版本递增或对应版本标签', async () => {
+    const workflow = await readWorkflow('publish.yml')
+    const bump = workflow.jobs['bump-version']
+    const release = workflow.jobs.release
+    const checkout = release.steps?.find(step => step.uses === 'actions/checkout@v6')
+    expect(bump.outputs?.sha).toBe('$' + '{{ steps.bump.outputs.sha }}')
+    expect(bump.steps?.find(step => step.uses === 'actions/checkout@v6')?.with?.ref).toBe('$' + '{{ github.sha }}')
+    expect(bump.steps?.find(step => step.name === 'Bump version and commit')?.run).not.toContain('|| exit 0')
+    expect(checkout?.with?.ref).toBe('$' + '{{ needs.bump-version.outputs.sha || github.sha }}')
+    expect(checkout?.with?.['fetch-depth']).toBe(2)
+    expect(release.if).toContain('needs.full-matrix.result == \'success\'')
+    const steps = release.steps ?? []
+    const packIndex = steps.findIndex(step => step.run === 'pnpm test:pack')
+    const publishIndex = steps.findIndex(step => step.run === 'pnpm publish:public')
+    const recordIndex = steps.findIndex(step => step.with?.name === 'template-gallery-release')
+    expect(packIndex).toBeGreaterThan(0)
+    expect(publishIndex).toBeGreaterThan(packIndex)
+    expect(recordIndex).toBeGreaterThan(publishIndex)
+    expect(steps[recordIndex]?.with?.path).toBe('cli-version.txt')
+  })
+
   it('pages 从成功的 main publish 下载同一提交制品并使用最小部署权限', async () => {
     const workflow = await readWorkflow('pages.yml')
     const buildJob = workflow.jobs.build
@@ -56,7 +79,7 @@ describe('template gallery workflows', () => {
     const uploadStep = buildJob?.steps?.find(step => step.uses === 'actions/upload-pages-artifact@v4')
 
     expect(workflow.on).toHaveProperty('workflow_run')
-    expect(buildJob?.if).toContain('conclusion != \'cancelled\'')
+    expect(buildJob?.if).toContain('conclusion == \'success\'')
     expect(buildJob?.if).toContain('head_branch == \'main\'')
     expect(buildJob?.if).toContain('head_repository.full_name == github.repository')
     expect(buildJob?.permissions).toEqual({ actions: 'read', contents: 'read', pages: 'write' })
@@ -67,6 +90,10 @@ describe('template gallery workflows', () => {
     expect(downloadStep?.with?.['run-id']).toBe(workflowRunIdExpression)
     expect(downloadStep?.with?.pattern).toBe('template-gallery-shard-*')
     expect(downloadStep?.with?.path).toBe('$' + '{{ env.MATRIX_ARTIFACTS_DIR }}')
+    const version = buildJob?.steps?.find(step => step.with?.name === 'template-gallery-release')
+    expect(version?.uses).toBe('actions/download-artifact@v6')
+    expect(version?.with?.['run-id']).toBe(workflowRunIdExpression)
+    expect(buildJob?.env?.GALLERY_CLI_VERSION_FILE).toBe(`${version?.with?.path}/cli-version.txt`)
     expect(uploadStep).toBeDefined()
     expect(deployJob?.needs).toBe('build')
     expect(deployJob?.permissions).toEqual({ 'id-token': 'write', 'pages': 'write' })

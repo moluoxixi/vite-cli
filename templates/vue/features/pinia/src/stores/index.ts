@@ -1,6 +1,13 @@
-import { createPinia } from 'pinia'
-import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
+import { defineStore } from 'pinia'
 
-const store = createPinia()
-store.use(piniaPluginPersistedstate)
-export { store }
+export const useCounterStore = defineStore('counter', {
+  state: () => ({ count: 0 }),
+  actions: {
+    increment() {
+      this.count++
+    },
+    reset() {
+      this.count = 0
+    },
+  },
+})

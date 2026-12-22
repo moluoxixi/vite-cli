@@ -1,11 +1,8 @@
 export default {
   id: 'vue:pinia',
   main: {
-    imports: [
-      'import { store } from \'@/stores\'',
-    ],
-    appUses: [
-      'app.use(store)',
-    ],
+    imports: ["import { createPinia } from 'pinia'"],
+    appSetup: ['const store = createPinia()'],
+    appUses: ['app.use(store)'],
   },
 }

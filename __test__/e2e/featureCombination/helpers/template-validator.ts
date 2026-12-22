@@ -57,7 +57,7 @@ export function checkBaseAndFeatures(templatesDir: string): {
     const features = fs.readdirSync(commonFeaturesDir)
     for (const feature of features) {
       const featurePath = path.join(commonFeaturesDir, feature)
-      if (fs.statSync(featurePath).isDirectory()) {
+      if (fs.statSync(featurePath).isDirectory() && fs.readdirSync(featurePath).some(file => file !== 'node_modules')) {
         templates.push({
           name: `common/features/${feature}`,
           path: featurePath,
@@ -90,7 +90,7 @@ export function checkBaseAndFeatures(templatesDir: string): {
       const features = fs.readdirSync(frameworkFeaturesDir)
       for (const feature of features) {
         const featurePath = path.join(frameworkFeaturesDir, feature)
-        if (fs.statSync(featurePath).isDirectory()) {
+        if (fs.statSync(featurePath).isDirectory() && fs.readdirSync(featurePath).some(file => file !== 'node_modules')) {
           templates.push({
             name: `${framework}/features/${feature}`,
             path: featurePath,
@@ -133,7 +133,7 @@ export function checkBaseAndFeatures(templatesDir: string): {
           const features = fs.readdirSync(microFrontendFeaturesDir)
           for (const feature of features) {
             const featurePath = path.join(microFrontendFeaturesDir, feature)
-            if (fs.statSync(featurePath).isDirectory()) {
+            if (fs.statSync(featurePath).isDirectory() && fs.readdirSync(featurePath).some(file => file !== 'node_modules')) {
               templates.push({
                 name: `${framework}/micro-frontends/${engine}/features/${feature}`,
                 path: featurePath,
@@ -168,6 +168,9 @@ export function checkConstantsFeatures(templatesDir: string): {
     const frameworkFeaturesDir = path.join(templatesDir, framework, 'features')
 
     for (const uiLibrary of uiLibraries) {
+      if (uiLibrary === 'none') {
+        continue
+      }
       const uiLibraryPath = path.join(frameworkFeaturesDir, uiLibrary)
       if (!fs.existsSync(uiLibraryPath)) {
         errors.push(`❌ ${framework}/features/${uiLibrary} 不存在（在 UI_LIBRARIES 中定义）`)

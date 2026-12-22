@@ -1,130 +1,90 @@
-/**
- * 项目生成器
- * 根据配置生成完整的项目结构
- * 支持三层嵌套优先级 (L1: common, L2: framework, L3: micro-frontend)
- */
-
-import type { ProjectConfigType } from '../types/index.ts'
-
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 
-import { FILE_CONSTANTS } from '../constants/index.ts'
-import {
-  renderCommonFeatures,
-  renderFrameworkFeatures,
-  renderMicroFrontendFeatures,
-} from '../core/feature.ts'
+import type { ProjectConfigType } from '../types/index.ts'
+import { resolveTemplateLayers } from '../core/feature.ts'
 import { normalizeProjectConfig } from '../core/projectConfig.ts'
 import { finalizeProjectOutput } from '../core/projectOutput.ts'
-import { renderTemplate, updatePackageJsonMetadata } from '../core/template.ts'
-import { emptyDir, getTemplatesDir } from '../utils/file.ts'
+import { createProjectReadme } from '../core/projectReadme.ts'
+import { renderTemplateLayers, updatePackageJsonMetadata } from '../core/template.ts'
+import { getTemplatesDir, validatePath } from '../utils/file.ts'
 
-// ============================================================================
-// 内部函数
-// ============================================================================
+/** CLI、预览和程序化调用使用同一条规则，禁止覆盖或跟随已有的目录链接。 */
+export function assertTargetDirAvailable(targetDir: string): void {
+  if (!targetDir?.trim()) {
+    throw new Error('目标目录不能为空')
+  }
+  validatePath(targetDir)
+  const target = path.resolve(targetDir)
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false })
+  if (!stat) {
+    return
+  }
+  if (stat.isSymbolicLink()) {
+    throw new Error(`目标目录不能是符号链接: ${target}`)
+  }
+  if (!stat.isDirectory()) {
+    throw new Error(`目标路径已存在且不是目录: ${target}`)
+  }
+  if (fs.readdirSync(target).length) {
+    throw new Error(`目标目录已存在且不为空: ${target}`)
+  }
+}
 
 /**
- * 渲染所有基础模板
- * 按三层嵌套优先级渲染: L1 (common) -> L2 (framework) -> L3 (micro-frontend)
- * @param templatesDir 模板根目录
- * @param framework 框架类型
- * @param microFrontend 是否启用微前端
- * @param microFrontendEngine 微前端引擎类型
- * @param targetDir 目标目录
- * @throws {Error} 如果模板渲染失败
+ * 在同一文件系统中先生成完整项目。提交目录前再次检查，失败只清理本次的临时目录。
  */
-function renderBaseTemplates(
-  templatesDir: string,
-  framework: string,
-  microFrontend: boolean,
-  microFrontendEngine: string | undefined,
-  targetDir: string,
-): void {
-  // 1. 渲染 L1: 公共基础模板（通用层）
-  renderTemplate(path.join(templatesDir, 'common', 'base'), targetDir)
+export async function generateProject(input: ProjectConfigType): Promise<void> {
+  const config = normalizeProjectConfig(input)
+  assertTargetDirAvailable(config.targetDir)
+  const target = path.resolve(config.targetDir)
+  const layers = resolveTemplateLayers(config)
+  const templates = getTemplatesDir()
+  const parent = path.dirname(target)
+  fs.mkdirSync(parent, { recursive: true })
+  const staging = fs.mkdtempSync(path.join(parent, '.create-app-'))
+  const output = path.join(staging, 'project')
 
-  // 2. 渲染 L2: 框架基础模板（框架标准层）
-  renderTemplate(path.join(templatesDir, framework, 'base'), targetDir)
-
-  // 3. 渲染 L3: 微前端基础模板（架构增强层）- 按需覆盖
-  if (microFrontend && microFrontendEngine) {
-    const microFrontendPath = path.join(
-      templatesDir,
-      framework,
-      'micro-frontends',
-      microFrontendEngine,
-      'base',
+  try {
+    renderTemplateLayers(templates, layers, output)
+    const pkg = updatePackageJsonMetadata(
+      path.join(output, 'package.json'),
+      config.projectName,
+      config.description,
+      config.author,
+      config.packageManager,
     )
-    renderTemplate(microFrontendPath, targetDir)
-  }
-}
-
-/**
- * 渲染所有 feature 模板
- * 按三层嵌套优先级渲染: common features -> framework features -> micro-frontend features
- * @param config 项目配置
- * @param targetDir 目标目录
- * @throws {Error} 如果 feature 渲染失败
- */
-function renderAllFeatures(
-  config: ProjectConfigType,
-  targetDir: string,
-): void {
-  // 1. 渲染公共 feature 模板
-  renderCommonFeatures(config, targetDir)
-
-  // 2. 渲染框架 feature 模板
-  renderFrameworkFeatures(config, targetDir)
-
-  // 3. 渲染微前端专属 features（覆盖标准 features）
-  if (config.microFrontend && config.microFrontendEngine) {
-    renderMicroFrontendFeatures(config, targetDir, config.microFrontendEngine)
-  }
-}
-
-// ============================================================================
-// 公共 API
-// ============================================================================
-
-/**
- * 生成项目
- * @param config 项目配置
- * @returns Promise<void>
- * @throws {Error} 如果框架不支持或项目生成失败
- */
-export async function generateProject(config: ProjectConfigType): Promise<void> {
-  const normalizedConfig = normalizeProjectConfig(config)
-  const { targetDir, framework, microFrontend, microFrontendEngine } = normalizedConfig
-  const templatesDir = getTemplatesDir()
-
-  // 清空并创建项目根目录（确保干净的构建环境）
-  emptyDir(targetDir)
-
-  // 1. 渲染所有基础模板
-  renderBaseTemplates(templatesDir, framework, microFrontend, microFrontendEngine, targetDir)
-
-  // 2. 渲染所有 feature 模板
-  renderAllFeatures(normalizedConfig, targetDir)
-
-  // 3. 更新 package.json 元数据字段
-  const packageJsonPath = path.join(targetDir, FILE_CONSTANTS.PACKAGE_JSON)
-  updatePackageJsonMetadata(
-    packageJsonPath,
-    normalizedConfig.projectName,
-    normalizedConfig.description,
-    normalizedConfig.author,
-    normalizedConfig.packageManager,
-  )
-
-  // 4. 生成最终入口和 Vite 配置，移除脚手架内部 loader
-  await finalizeProjectOutput(normalizedConfig)
-
-  // 5. 清理包管理器特定文件（只有 yarn 需要 .yarnrc.yml）
-  if (normalizedConfig.packageManager !== 'yarn') {
-    const yarnrcPath = path.join(targetDir, '.yarnrc.yml')
-    if (fs.existsSync(yarnrcPath)) {
-      fs.unlinkSync(yarnrcPath)
+    if (!pkg) {
+      throw new Error('模板缺少 package.json')
     }
+    const directories = layers.map(layer => path.join(templates, layer))
+    await finalizeProjectOutput({ ...config, targetDir: output }, directories)
+    fs.writeFileSync(path.join(output, 'README.md'), createProjectReadme(config, pkg), { flag: 'wx' })
+    if (config.packageManager !== 'yarn') {
+      fs.rmSync(path.join(output, '.yarnrc.yml'), { force: true })
+    }
+
+    assertTargetDirAvailable(target)
+    // Windows 不能直接以 rename 替换已有空目录。rmdir 不递归，永不清空用户文件。
+    const existing = fs.lstatSync(target, { throwIfNoEntry: false })
+    if (existing) {
+      fs.chmodSync(output, existing.mode)
+      if (process.platform === 'win32') {
+        fs.rmdirSync(target)
+      }
+    }
+    try {
+      fs.renameSync(output, target)
+    }
+    catch (error) {
+      if (existing && !fs.existsSync(target)) {
+        fs.mkdirSync(target, { mode: existing.mode })
+      }
+      throw error
+    }
+  }
+  finally {
+    fs.rmSync(staging, { recursive: true, force: true })
   }
 }

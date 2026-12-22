@@ -46,7 +46,7 @@ async function verifyQiankunLifecycle(
   try {
     childDir = await createTempDir(`vite-cli-qiankun-${framework}-${routeMode}-`)
     hostDir = await createTempDir(`vite-cli-qiankun-host-${framework}-${routeMode}-`)
-    browser = await chromium.launch({ headless: true })
+    browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
     const config = createQiankunConfig(framework, routeMode, childDir)
     await generateProject(config)
 
@@ -54,7 +54,7 @@ async function verifyQiankunLifecycle(
       cwd: childDir,
       reject: false,
     })
-    expect(install.exitCode, install.stderr).toBe(0)
+    expect(install.exitCode, `${install.stdout}\n${install.stderr}`).toBe(0)
 
     childServer = await createGeneratedViteServer(childDir, framework)
     const childEntry = childServer.resolvedUrls?.local[0]
@@ -256,7 +256,11 @@ async function writeHostFiles(
 ): Promise<void> {
   await fs.outputFile(path.join(hostDir, 'index.html'), `<!doctype html>
 <html>
-  <head><meta charset="UTF-8"><title>Qiankun host</title></head>
+  <head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="data:,">
+    <title>Qiankun host</title>
+  </head>
   <body data-mounts="0" data-unmounts="0">
     <div id="micro-container"></div>
     <script type="module" src="/src/main.ts"></script>

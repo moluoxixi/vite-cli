@@ -7,6 +7,7 @@ import type { FrameworkType, ProjectConfigType } from '../types/index.ts'
 import type { StateManagementFeature } from './capabilities.ts'
 
 import {
+  BOOLEAN_FEATURES,
   FRAMEWORK_CAPABILITIES,
   FRAMEWORK_ORDER,
   MICRO_FRONTEND_ENGINE_CAPABILITIES,
@@ -32,8 +33,16 @@ function assertSupportedFramework(framework: FrameworkType) {
 /**
  * 将冗余 feature 标志收敛为 routeMode/framework 的确定投影，并验证组合约束。
  */
-export function normalizeProjectConfig(config: ProjectConfigType): ProjectConfigType {
+export function normalizeProjectConfig(config: ProjectConfigType) {
   const frameworkCapability = assertSupportedFramework(config.framework)
+  // 旧版本没有 store 和 tailwind 开关，已有的配置默认保留这两项。
+  const { store = true, tailwind = true } = config
+  const selected = { ...config, store, tailwind }
+  for (const key of [...BOOLEAN_FEATURES, 'microFrontend'] as const) {
+    if (typeof selected[key] !== 'boolean') {
+      invalidCapability(`${key} 必须是布尔值`)
+    }
+  }
   const uiCapability = frameworkCapability.uiLibraries.find(item => item.value === config.uiLibrary)
   if (!uiCapability?.enabled) {
     invalidCapability(`uiLibrary "${config.uiLibrary}" 不适用于 framework "${config.framework}"`)
@@ -65,7 +74,7 @@ export function normalizeProjectConfig(config: ProjectConfigType): ProjectConfig
     pinia: false,
     zustand: false,
   }
-  stateFlags[frameworkCapability.stateManagement] = true
+  stateFlags[frameworkCapability.stateManagement] = store
   for (const stateFeature of ['pinia', 'zustand'] as const) {
     const configured = config[stateFeature]
     if (configured !== undefined && configured !== stateFlags[stateFeature]) {
@@ -93,7 +102,7 @@ export function normalizeProjectConfig(config: ProjectConfigType): ProjectConfig
   }
 
   return {
-    ...config,
+    ...selected,
     ...routeFlags,
     ...stateFlags,
     microFrontendEngine: config.microFrontend ? config.microFrontendEngine : undefined,

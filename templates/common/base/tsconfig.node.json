@@ -1,14 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "rewriteRelativeImportExtensions": true,
-    "composite": true,
+    "lib": ["ES2022"],
     "types": ["node"],
-    "allowImportingTsExtensions": true,
-    "noEmit": false
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.node.tsbuildinfo"
   },
-  "include": [
-    "vite",
-    "vite.config.*"
-  ]
+  "include": ["*.config.ts", "scripts/**/*.mts"]
 }

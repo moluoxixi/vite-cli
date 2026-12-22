@@ -44,6 +44,7 @@ describe('validatePath', () => {
 
     it('应该接受有效的相对路径', () => {
       expect(() => validatePath('src/utils/file.ts')).not.toThrow()
+      expect(() => validatePath('apps/dev..old/PROGRA~1/main.ts')).not.toThrow()
     })
 
     it('应该接受带有 baseDir 的有效路径', () => {
@@ -56,6 +57,8 @@ describe('validatePath', () => {
   describe('错误处理', () => {
     it('应该拒绝包含 .. 的路径（路径遍历攻击）', () => {
       expect(() => validatePath('../../../etc/passwd')).toThrow('不安全的路径')
+      expect(() => validatePath('apps\\..\\outside')).toThrow('不安全的路径')
+      expect(() => validatePath('/work/project-copy/file.ts', '/work/project')).toThrow('路径超出允许范围')
     })
 
     it('应该拒绝包含 ~/ 的路径（home 目录）', () => {

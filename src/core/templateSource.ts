@@ -18,6 +18,8 @@ import {
 
 const EXCLUDED_DIRECTORY_NAMES = new Set([
   '.cache',
+  '.cursor',
+  '.trellis',
   '.git',
   '.turbo',
   '.vite',
@@ -30,6 +32,10 @@ const EXCLUDED_DIRECTORY_NAMES = new Set([
 ])
 
 const EXCLUDED_FILE_PATTERNS = [
+  /^\.env(?:\..+)?\.local$/,
+  /^\.gitmodules$/,
+  /^AGENTS\.md$/,
+  /^atom\.mjs$/,
   /\.log$/i,
   /\.tsbuildinfo$/i,
   /^(?:lerna|npm|pnpm|yarn)-(?:debug|error)\.log/i,
@@ -183,6 +189,9 @@ async function collectDirectoryEntries(
 }
 
 function shouldExclude(relativePath: string, isDirectory: boolean): boolean {
+  if (relativePath === 'ai') {
+    return true
+  }
   const segments = relativePath.split('/')
   const fileName = segments.at(-1) || ''
   if (isDirectory && EXCLUDED_DIRECTORY_NAMES.has(fileName)) {

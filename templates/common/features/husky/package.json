@@ -1,13 +1,7 @@
 {
   "scripts": {
     "prepare": "node .husky/install.mjs",
-    "lint-staged": "lint-staged",
-    "commit": "git add . && git-cz"
-  },
-  "lint-staged": {
-    "*.{js,jsx,ts,tsx,vue,css,scss,less}": [
-      "eslint --fix --no-warn-ignored"
-    ]
+    "commit": "git-cz"
   },
   "config": {
     "commitizen": {
@@ -23,7 +17,6 @@
     "@commitlint/types": "^19.8.0",
     "commitizen": "^4.3.1",
     "cz-customizable": "^7.4.0",
-    "husky": "^9.1.7",
-    "lint-staged": "^15.5.1"
+    "husky": "^9.1.7"
   }
 }

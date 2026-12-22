@@ -5,26 +5,10 @@
   </div>
 </template>
 
-<script setup lang="ts">
-/**
- * 关于页面
- */
-</script>
-
-<style scoped lang="scss">
-.about-page {
-  padding: 24px;
-  text-align: center;
-
-  h1 {
-    font-size: 32px;
-    margin-bottom: 16px;
-    color: #333;
-  }
-
-  p {
-    font-size: 16px;
-    color: #666;
+<route lang="json">
+{
+  "meta": {
+    "title": "关于"
   }
 }
-</style>
+</route>
