@@ -1,6 +1,6 @@
 {
   "name": "@moluoxixi/create-app",
-  "version": "2.0.451",
+  "version": "2.0.452",
   "type": "module",
   "packageManager": "pnpm@10.8.0",
   "description": "Create Vue and React projects with Vite and TypeScript",
