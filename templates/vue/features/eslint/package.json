@@ -1,0 +1,6 @@
+{
+  "devDependencies": {
+    "eslint-plugin-vue": "^10.9.1",
+    "vue-eslint-parser": "^10.5.1"
+  }
+}

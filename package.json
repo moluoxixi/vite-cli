@@ -3,7 +3,7 @@
   "version": "2.0.451",
   "type": "module",
   "packageManager": "pnpm@10.8.0",
-  "description": "Create supported Vite projects with an atomic layered architecture",
+  "description": "Create Vue and React projects with Vite and TypeScript",
   "main": "dist/index.js",
   "bin": {
     "create-app": "./dist/index.js"
@@ -11,9 +11,13 @@
   "files": [
     "LICENSE.txt",
     "README.md",
+    "README.en.md",
     "dist",
     "templates",
-    "!template/**/node_modules/.bin/*"
+    "!templates/**/node_modules/**",
+    "!templates/**/.husky/_/**",
+    "!templates/**/*.tsbuildinfo",
+    "!templates/vue/features/ant-design-vue/**"
   ],
   "scripts": {
     "dev": "tsx src/index.ts",
@@ -21,6 +25,8 @@
     "test": "pnpm test:unit && pnpm test:e2e",
     "test:unit": "pnpm --filter @moluoxixi/vite-cli-test test:unit && pnpm --filter @moluoxixi/vite-cli-gallery test",
     "test:e2e": "pnpm --filter @moluoxixi/vite-cli-test test:e2e",
+    "test:generation": "pnpm --filter @moluoxixi/vite-cli-test test:generation",
+    "test:pack": "pnpm build && pnpm --filter @moluoxixi/vite-cli-test test:pack",
     "test:matrix": "pnpm --filter @moluoxixi/vite-cli-test test:matrix",
     "test:build-smoke": "pnpm --filter @moluoxixi/vite-cli-test test:build-smoke",
     "type-check": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p scripts/tsconfig.json && pnpm --filter @moluoxixi/vite-cli-test type-check && pnpm --filter @moluoxixi/vite-cli-gallery type-check",
@@ -28,7 +34,6 @@
     "lint:eslint": "eslint \"src/**/*.ts\" \"__test__/**/*.ts\" \"scripts/gallery/**/*.ts\" eslint.config.ts --fix --no-warn-ignored && pnpm --filter @moluoxixi/vite-cli-gallery lint:fix",
     "gallery:build": "pnpm --filter @moluoxixi/vite-cli-gallery build",
     "gallery:assemble": "tsx scripts/gallery/assemble.ts",
-    "submodule:update": "cd .cursor && git pull && cd .. && git submodule update --init --recursive --remote",
     "lint-staged": "lint-staged",
     "commit": "git add . && git-cz",
     "version:patch": "pnpm version patch --no-git-tag-version",
@@ -83,6 +88,7 @@
   "devDependencies": {
     "@commitlint/cli": "catalog:dev",
     "@commitlint/config-conventional": "catalog:dev",
+    "@eslint/js": "^10.0.0",
     "@moluoxixi/eslint-config": "catalog:dev",
     "@types/fs-extra": "catalog:type",
     "@types/inquirer": "catalog:type",
@@ -91,12 +97,14 @@
     "cz-customizable": "catalog:dev",
     "eslint": "catalog:dev",
     "eslint-plugin-vue": "^10.9.1",
+    "globals": "^17.11.0",
     "husky": "catalog:dev",
     "lint-staged": "catalog:dev",
     "tsx": "catalog:dev",
-    "typescript": "catalog:dev"
+    "typescript": "catalog:dev",
+    "typescript-eslint": "^8.59.2"
   },
   "engines": {
-    "node": ">=20.18.0"
+    "node": "^22.18.0 || >=24"
   }
 }

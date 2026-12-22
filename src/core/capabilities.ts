@@ -36,6 +36,7 @@ export const FRAMEWORK_CAPABILITIES = {
     enabled: true,
     uiLibraries: [
       { name: 'Element Plus', value: 'element-plus', enabled: true },
+      { name: '不使用组件库', value: 'none', enabled: true },
       { name: 'Ant Design Vue', value: 'ant-design-vue', enabled: false },
     ],
     stateManagement: 'pinia',
@@ -47,6 +48,7 @@ export const FRAMEWORK_CAPABILITIES = {
     enabled: true,
     uiLibraries: [
       { name: 'Ant Design', value: 'ant-design', enabled: true },
+      { name: '不使用组件库', value: 'none', enabled: true },
     ],
     stateManagement: 'zustand',
     routeModes: ['pageRoutes', 'manualRoutes'],
@@ -69,3 +71,6 @@ export const PACKAGE_MANAGER_CAPABILITIES = [
   { name: 'npm', value: 'npm', enabled: true },
   { name: 'yarn', value: 'yarn', enabled: true },
 ] as const satisfies readonly CapabilityOption<PackageManagerType>[]
+
+/** 决定矩阵轴和运行时布尔校验。渲染顺序由模板层负责。 */
+export const BOOLEAN_FEATURES = ['i18n', 'sentry', 'eslint', 'husky', 'store', 'tailwind'] as const

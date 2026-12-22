@@ -52,6 +52,59 @@ Questions to answer:
 
 ---
 
+## Deterministic CLI and template generation
+
+### 1. Scope / Trigger
+
+Apply these checks when adding a CLI option, changing defaults, composing templates or updating the preset format.
+
+### 2. Signatures
+
+```typescript
+collectProjectConfig(projectName?: string, options?: CreateOptions): Promise<CreationPlan>
+normalizeProjectConfig(config: ProjectConfigType): NormalizedProjectConfig
+resolveTemplateLayers(config: NormalizedProjectConfig): string[]
+generateProject(config: ProjectConfigType): Promise<void>
+resolveConfigMatrixPreset(slug: string): MatrixPreset
+```
+
+### 3. Contracts
+
+- Both `create-app [name]` and `create-app create [name]` honor explicit flags, then a built-in preset, then defaults. Preserve explicit `false`. The CLI defaults to store and ESLint on, Tailwind off. Historical programmatic inputs that omit `store` or `tailwind` keep those capabilities enabled.
+- The matrix includes two frameworks, two UI choices per framework, two route modes, two runtimes, three package managers and six boolean axes. Preserve the 384 v1 slugs with UI, store and Tailwind. Encode store and Tailwind explicitly in the remaining 2,688 v2 slugs.
+- Use one ordered list of relative directories for the preview, file and manifest merges, and Atom loading. Add `common/features/lint-staged` only when both Husky and ESLint are selected. Register the Vue Sentry plugin exactly once between creating and installing Pinia.
+- Independent projects resolve dependencies outside the workspace. Apply the selected package manager's constraints only for enabled features. Use npm `overrides`, pnpm `pnpm.overrides` or Yarn Classic `resolutions`. When StackBlitz switches to pnpm, rebuild these constraints from the manifest and leave the ZIP untouched.
+- Use a sibling temporary directory. Recheck the destination just before moving the project into place. Git and installation are independent post-generation steps. Existing worktrees must remain intact.
+
+### 4. Validation and error matrix
+
+| Condition | Expected behavior |
+| --- | --- |
+| Unknown preset, invalid capability, inconsistent state or route flags | Fail before writing |
+| Existing file, symlink or non-empty target, including a concurrent write | Reject and preserve contents |
+| Undeclared overlay, generated entry collision or conflicting dependencies | Report the conflict and clean up staging |
+| Installation fails | Return a nonzero exit code, keep files and print a retry command |
+| A high or critical advisory is found, or the audit cannot run | Fail the security job in both CI and Publish |
+| Git initialization fails | Explain recovery and continue with the requested installation |
+
+### 5. Good, base and bad cases
+
+- `create-app demo --ui none --no-store --no-tailwind --dry-run` prints a plan without side effects.
+- `create-app demo --yes --no-git --no-install` writes only the project.
+- `create-app demo --store --no-store` must fail.
+
+### 6. Tests required
+
+Run `pnpm test:generation` to compare direct and reordered preset inputs byte for byte. Run `pnpm test:pack` to install the tarball outside the repository and exercise both preset formats through its binary. Run the browser suite with a host favicon declared so incidental browser requests cannot hide lifecycle errors.
+
+Keep the CLI and generated project Node.js ranges in sync. Check a clean installation of both fully enabled frameworks with strict engine checks at the minimum supported release. Transitive dependencies may have a higher minimum than the top-level tools.
+
+Run `pnpm audit` against the frozen workspace lockfile. After security updates, also check the resolved dependencies of standalone Vue and React projects with all three package managers. A clean workspace audit alone does not cover these independent installs.
+
+### 7. Wrong vs Correct
+
+Iterating `Object.keys(config)` to overlay files makes key insertion order observable. Obtain `layers = resolveTemplateLayers(normalizeProjectConfig(config))` once and reuse that sequence at every output step.
+
 ## Scenario: Exporting The Capability Matrix To Static Artifacts
 
 ### 1. Scope / Trigger
@@ -65,6 +118,8 @@ The shared production boundary is:
 ```typescript
 generateConfigMatrix(options?: ConfigMatrixOptions): ConfigMatrixEntry[]
 createConfigMatrixSlug(config: ConfigMatrixEntry['config']): string
+parseGalleryCliVersion(value: unknown): string
+createGalleryPresetCommand(entry: TemplateGalleryEntry, cliVersion: string): string
 ```
 
 The quality matrix may enable artifact export with these environment keys:
@@ -74,6 +129,8 @@ MATRIX_SHARD_COUNT=<positive integer>
 MATRIX_SHARD_INDEX=<integer in 0..count-1>
 MATRIX_EXPORT_DIR=<absolute or workspace-relative output directory>
 TEMPLATE_GALLERY_BASE_PATH=/<repository-name>/
+GALLERY_CLI_VERSION_FILE=<file downloaded from the successful Publish run>
+GALLERY_CLI_VERSION=<optional exact version for local assembly>
 ```
 
 ### 3. Contracts
@@ -91,6 +148,11 @@ TEMPLATE_GALLERY_BASE_PATH=/<repository-name>/
 - A qiankun StackBlitz payload's injected root env must contain `VITE_STANDALONE=true`. The generated Vite config must skip `vite-plugin-qiankun` in this mode; React qiankun projects must register the React Vite plugin during standalone development.
 - Public URLs use the slug, never shard indexes or random temporary directories.
 - The Pages assembler validates the expected slug set, shard count, commit, artifact presence, artifact sizes, and total site-size threshold before upload.
+- For branch releases, check out the commit produced by the version bump and verify its parent is the tested SHA. For tags, check out the trigger SHA and compare the tag with the package version. Upload the version file only after publishing. Pages downloads artifacts and the version from that same successful main run.
+- A manifest without `cliVersion` keeps existing actions and hides command copying. A versioned manifest must use an exact version and registered slugs matching their configurations.
+- Validate every project's build before sharing demos. Only the package manager, ESLint and Husky may vary in a shared demo. Preserve original deep links, query strings, fragments, ZIPs and StackBlitz payloads. Count the actual assembled files against the 900 MiB default budget.
+- Require contiguous zero-based shard indexes. Build in a sibling temporary directory and preserve the previous site if validation fails. A missing demo root returns to the gallery to avoid repeated 404 redirects.
+- For concurrent Yarn Classic matrix jobs, use the network mutex for installs and disable the shared V8 script cache in Yarn subprocesses. The mutex takes effect after Yarn loads its startup code. Leave the generated application and its package download cache unchanged.
 
 ### 4. Validation & Error Matrix
 
@@ -100,6 +162,7 @@ TEMPLATE_GALLERY_BASE_PATH=/<repository-name>/
 | Two entries resolve to the same slug | Fail assembly; never overwrite |
 | A shard or expected slug is missing | Fail assembly; never deploy a partial site |
 | Entry commit differs from the workflow head SHA | Fail assembly |
+| Preset differs from its configuration, version is a tag or range, or size limit is invalid | Fail assembly before copying |
 | Demo, ZIP, or StackBlitz payload is missing or empty | Fail assembly |
 | Source file cannot be decoded as UTF-8 for StackBlitz | Fail export and include the relative path |
 | StackBlitz payload lacks either mode env, `package.json`, a string `scripts.dev`, or `.stackblitzrc` | Fail export / assembly |
@@ -117,7 +180,7 @@ TEMPLATE_GALLERY_BASE_PATH=/<repository-name>/
 
 - Good: a 12-shard Publish run exports unique artifacts, then one Pages workflow assembles the complete manifest from the same workflow run and commit.
 - Base: local matrix tests omit `MATRIX_EXPORT_DIR`; they continue to build with the template's normal `/app/` base.
-- Bad: a gallery script hard-codes 384 records or regenerates combinations independently from `generateConfigMatrix()`.
+- A hard-coded list of records will drift whenever a new capability is added.
 - Bad: a workflow deploys whichever shards happen to exist after a matrix failure.
 
 ### 6. Tests Required

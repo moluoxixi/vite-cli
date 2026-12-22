@@ -4,6 +4,7 @@
  */
 
 import type { ProjectConfigType } from '../types/index.ts'
+import type { PackageJson } from '../types/packageJson.ts'
 import type { StackBlitzProjectPayload } from './templateGallery.ts'
 
 import { Buffer } from 'node:buffer'
@@ -11,6 +12,7 @@ import path from 'node:path'
 
 import fs from 'fs-extra'
 
+import { applyDependencyOverrides } from './dependencyOverrides.ts'
 import {
   createStackBlitzStartCommand,
   STACKBLITZ_PACKAGE_MANAGER,
@@ -18,6 +20,8 @@ import {
 
 const EXCLUDED_DIRECTORY_NAMES = new Set([
   '.cache',
+  '.cursor',
+  '.trellis',
   '.git',
   '.turbo',
   '.vite',
@@ -30,6 +34,10 @@ const EXCLUDED_DIRECTORY_NAMES = new Set([
 ])
 
 const EXCLUDED_FILE_PATTERNS = [
+  /^\.env(?:\..+)?\.local$/,
+  /^\.gitmodules$/,
+  /^AGENTS\.md$/,
+  /^atom\.mjs$/,
   /\.log$/i,
   /\.tsbuildinfo$/i,
   /^(?:lerna|npm|pnpm|yarn)-(?:debug|error)\.log/i,
@@ -118,16 +126,15 @@ function prepareStackBlitzFiles(files: Record<string, string>, config: ProjectCo
   if (packageJsonContent === undefined) {
     throw new TypeError('StackBlitz 项目缺少 package.json')
   }
-  const packageJson = JSON.parse(packageJsonContent) as {
-    packageManager?: string
-    devDependencies?: Record<string, string>
-    scripts?: Record<string, unknown>
-  }
+  const packageJson = JSON.parse(packageJsonContent) as PackageJson
   if (typeof packageJson.scripts?.dev !== 'string') {
     throw new TypeError('StackBlitz 项目缺少 dev script')
   }
 
   packageJson.packageManager = STACKBLITZ_PACKAGE_MANAGER
+  delete packageJson.overrides
+  delete packageJson.resolutions
+  applyDependencyOverrides(packageJson, 'pnpm')
   if (packageJson.devDependencies?.sass) {
     delete packageJson.devDependencies['sass-embedded']
   }
@@ -183,6 +190,9 @@ async function collectDirectoryEntries(
 }
 
 function shouldExclude(relativePath: string, isDirectory: boolean): boolean {
+  if (relativePath === 'ai') {
+    return true
+  }
   const segments = relativePath.split('/')
   const fileName = segments.at(-1) || ''
   if (isDirectory && EXCLUDED_DIRECTORY_NAMES.has(fileName)) {

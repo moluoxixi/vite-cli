@@ -1,360 +1,119 @@
-/**
- * project.ts 单元测试
- * 测试项目生成器
- */
-
+import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import fs from 'fs-extra'
+import { assertTargetDirAvailable, generateProject } from '@/generators/project'
 import type { ProjectConfigType } from '@/types'
-import { FRAMEWORKS, PACKAGE_MANAGERS } from '@/constants'
+import { cleanupTempDir, createTempDir } from '@test/test-utils'
 
-// Mock 依赖模块
-vi.mock('@/core/feature', () => ({
-  renderCommonFeatures: vi.fn(),
-  renderFrameworkFeatures: vi.fn(),
-  renderMicroFrontendFeatures: vi.fn(),
-}))
+let root: string
+let targetDir: string
 
-vi.mock('@/core/template', () => ({
-  renderTemplate: vi.fn(),
-  updatePackageJsonMetadata: vi.fn(),
-}))
-
-vi.mock('@/core/projectOutput', () => ({
-  finalizeProjectOutput: vi.fn(),
-}))
-
-vi.mock('@/utils/file', async (importOriginal) => {
-  const original = await importOriginal() as Record<string, unknown>
-  return {
-    ...original,
-    emptyDir: vi.fn(),
-    getTemplatesDir: vi.fn(() => '/mock/templates'),
-  }
-})
-
-// 动态导入被测模块
-const { generateProject } = await import('@/generators/project')
-
-// 测试用临时目录
-let tempDir: string
-
-/**
- * 创建有效的测试配置
- * @param overrides 覆盖的配置项
- * @returns 完整的 ProjectConfigType 对象
- */
-function createTestConfig(overrides: Partial<ProjectConfigType> = {}): ProjectConfigType {
+function createConfig(overrides: Partial<ProjectConfigType> = {}): ProjectConfigType {
   return {
     projectName: 'test-project',
     description: 'Test description',
     author: 'Test Author',
     framework: 'vue',
-    uiLibrary: 'element-plus',
+    uiLibrary: 'none',
     routeMode: 'manualRoutes',
-    pinia: true,
-    zustand: false,
-    manualRoutes: true,
-    pageRoutes: false,
     i18n: false,
     sentry: false,
-    eslint: true,
-    husky: true,
+    eslint: false,
+    husky: false,
+    store: false,
+    tailwind: false,
     microFrontend: false,
     packageManager: 'pnpm',
-    targetDir: tempDir || '/tmp/test',
+    targetDir,
     ...overrides,
   }
 }
 
 beforeEach(async () => {
-  tempDir = path.join(process.cwd(), '__test__', 'temp-project-test', `test-${Date.now()}`)
-  await fs.ensureDir(tempDir)
-  vi.clearAllMocks()
+  root = await createTempDir()
+  targetDir = path.join(root, 'test-project')
 })
 
 afterEach(async () => {
-  if (await fs.pathExists(tempDir)) {
-    await fs.remove(tempDir)
-  }
+  vi.restoreAllMocks()
+  await cleanupTempDir(root)
 })
 
 describe('generateProject', () => {
-  describe('框架验证', () => {
-    it('应该接受所有支持的框架', async () => {
-      for (const framework of FRAMEWORKS) {
-        const config = createTestConfig({
-          framework,
-          uiLibrary: framework === 'vue' ? 'element-plus' : 'ant-design',
-          pinia: framework === 'vue',
-          zustand: framework === 'react',
-          targetDir: path.join(tempDir, `test-${framework}`),
-        })
-
-        await expect(generateProject(config)).resolves.not.toThrow()
-      }
+  it.each([
+    ['npm', 'npm run dev', '10.9.0'],
+    ['pnpm', 'pnpm dev', '10.8.0'],
+    ['yarn', 'yarn dev', '1.22.22'],
+  ] as const)('按 %s 生成可独立使用的最小项目与说明', async (packageManager, dev, version) => {
+    fs.mkdirSync(targetDir)
+    await generateProject(createConfig({ packageManager }))
+    expect(fs.readdirSync(root)).toEqual(['test-project'])
+    const pkg = JSON.parse(fs.readFileSync(path.join(targetDir, 'package.json'), 'utf8'))
+    expect(pkg).toMatchObject({
+      name: 'test-project',
+      description: 'Test description',
+      author: 'Test Author',
+      packageManager: `${packageManager}@${version}`,
     })
-
-    it('应该拒绝不支持的框架', async () => {
-      const config = createTestConfig({
-        framework: 'unsupported' as any,
-        targetDir: tempDir,
-      })
-
-      await expect(generateProject(config))
-        .rejects
-        .toThrow('不支持的框架')
-    })
-
-    it('应该在修改目标目录前拒绝非法能力组合', async () => {
-      const config = createTestConfig({
-        microFrontend: true,
-      })
-      const { emptyDir } = await import('@/utils/file')
-      const { renderTemplate } = await import('@/core/template')
-      const { finalizeProjectOutput } = await import('@/core/projectOutput')
-
-      await expect(generateProject(config))
-        .rejects
-        .toThrow('必须提供 microFrontendEngine')
-
-      expect(emptyDir).not.toHaveBeenCalled()
-      expect(renderTemplate).not.toHaveBeenCalled()
-      expect(finalizeProjectOutput).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('模板渲染流程', () => {
-    it('应该调用 emptyDir 清空目标目录', async () => {
-      const config = createTestConfig({ targetDir: tempDir })
-      const { emptyDir } = await import('@/utils/file')
-
-      await generateProject(config)
-
-      expect(emptyDir).toHaveBeenCalledWith(tempDir)
-    })
-
-    it('应该渲染公共基础模板', async () => {
-      const config = createTestConfig({ targetDir: tempDir })
-      const { renderTemplate } = await import('@/core/template')
-
-      await generateProject(config)
-
-      // 验证渲染了 common/base
-      expect(renderTemplate).toHaveBeenCalledWith(
-        expect.stringContaining('common'),
-        tempDir,
-      )
-    })
-
-    it('应该渲染框架基础模板', async () => {
-      const config = createTestConfig({ targetDir: tempDir, framework: 'vue' })
-      const { renderTemplate } = await import('@/core/template')
-
-      await generateProject(config)
-
-      // 验证渲染了框架 base
-      expect(renderTemplate).toHaveBeenCalledWith(
-        expect.stringContaining('vue'),
-        tempDir,
-      )
-    })
-
-    it('应该渲染公共 features', async () => {
-      const config = createTestConfig({ targetDir: tempDir })
-      const { renderCommonFeatures } = await import('@/core/feature')
-
-      await generateProject(config)
-
-      expect(renderCommonFeatures).toHaveBeenCalledWith(config, tempDir)
-    })
-
-    it('应该渲染框架 features', async () => {
-      const config = createTestConfig({ targetDir: tempDir })
-      const { renderFrameworkFeatures } = await import('@/core/feature')
-
-      await generateProject(config)
-
-      expect(renderFrameworkFeatures).toHaveBeenCalledWith(config, tempDir)
-    })
-
-    it('应该把规范化后的派生 feature 传给下游', async () => {
-      const config = createTestConfig({
-        pinia: undefined,
-        zustand: undefined,
-        manualRoutes: undefined,
-        pageRoutes: undefined,
-      })
-      const { renderFrameworkFeatures } = await import('@/core/feature')
-      const { finalizeProjectOutput } = await import('@/core/projectOutput')
-
-      await generateProject(config)
-
-      const normalizedConfig = expect.objectContaining({
-        pinia: true,
-        zustand: false,
-        manualRoutes: true,
-        pageRoutes: false,
-      })
-      expect(renderFrameworkFeatures).toHaveBeenCalledWith(normalizedConfig, tempDir)
-      expect(finalizeProjectOutput).toHaveBeenCalledWith(normalizedConfig)
-      expect(config.pinia).toBeUndefined()
-      expect(config.manualRoutes).toBeUndefined()
-    })
-  })
-
-  describe('微前端支持', () => {
-    it('应该在启用微前端时渲染微前端基础模板', async () => {
-      const config = createTestConfig({
-        targetDir: tempDir,
-        microFrontend: true,
-        microFrontendEngine: 'qiankun',
-      })
-      const { renderTemplate } = await import('@/core/template')
-
-      await generateProject(config)
-
-      // 验证渲染了微前端 base
-      expect(renderTemplate).toHaveBeenCalledWith(
-        expect.stringContaining('micro-frontends'),
-        tempDir,
-      )
-    })
-
-    it('应该在启用微前端时渲染微前端 features', async () => {
-      const config = createTestConfig({
-        targetDir: tempDir,
-        microFrontend: true,
-        microFrontendEngine: 'qiankun',
-      })
-      const { renderMicroFrontendFeatures } = await import('@/core/feature')
-
-      await generateProject(config)
-
-      expect(renderMicroFrontendFeatures).toHaveBeenCalledWith(config, tempDir, 'qiankun')
-    })
-
-    it('应该在禁用微前端时不渲染微前端模板', async () => {
-      const config = createTestConfig({
-        targetDir: tempDir,
-        microFrontend: false,
-      })
-      const { renderMicroFrontendFeatures } = await import('@/core/feature')
-
-      await generateProject(config)
-
-      expect(renderMicroFrontendFeatures).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('package.json 元数据更新', () => {
-    it('应该更新 package.json 元数据', async () => {
-      const config = createTestConfig({
-        targetDir: tempDir,
-        projectName: 'my-project',
-        description: 'My description',
-        author: 'Me',
-        packageManager: 'pnpm',
-      })
-      const { updatePackageJsonMetadata } = await import('@/core/template')
-
-      await generateProject(config)
-
-      expect(updatePackageJsonMetadata).toHaveBeenCalledWith(
-        expect.stringContaining('package.json'),
-        'my-project',
-        'My description',
-        'Me',
-        'pnpm',
-      )
-    })
-
-    it('应该在模板和元数据处理后整理最终项目输出', async () => {
-      const config = createTestConfig({ targetDir: tempDir })
-      const { finalizeProjectOutput } = await import('@/core/projectOutput')
-
-      await generateProject(config)
-
-      expect(finalizeProjectOutput).toHaveBeenCalledWith(config)
-    })
-  })
-
-  describe('包管理器特定文件处理', () => {
-    it('应该在非 yarn 时删除 .yarnrc.yml', async () => {
-      // 创建 .yarnrc.yml 文件
-      const yarnrcPath = path.join(tempDir, '.yarnrc.yml')
-      await fs.writeFile(yarnrcPath, 'nodeLinker: node-modules')
-
-      const config = createTestConfig({
-        targetDir: tempDir,
-        packageManager: 'pnpm',
-      })
-
-      await generateProject(config)
-
-      expect(await fs.pathExists(yarnrcPath)).toBe(false)
-    })
-
-    it('应该在 yarn 时保留 .yarnrc.yml', async () => {
-      const yarnrcPath = path.join(tempDir, '.yarnrc.yml')
-      await fs.writeFile(yarnrcPath, 'nodeLinker: node-modules')
-      const config = createTestConfig({
-        targetDir: tempDir,
-        packageManager: 'yarn',
-      })
-
-      await generateProject(config)
-
-      expect(await fs.pathExists(yarnrcPath)).toBe(true)
-    })
-  })
-
-  describe('包管理器支持', () => {
-    for (const pm of PACKAGE_MANAGERS) {
-      it(`应该支持 ${pm} 包管理器`, async () => {
-        const config = createTestConfig({
-          targetDir: path.join(tempDir, `test-${pm}`),
-          packageManager: pm,
-        })
-
-        await expect(generateProject(config)).resolves.not.toThrow()
-      })
+    const readme = fs.readFileSync(path.join(targetDir, 'README.md'), 'utf8')
+    expect(readme).toContain(dev)
+    expect(readme).toContain('src/router/routes.ts')
+    expect(readme).toContain(pkg.engines.node)
+    expect(readme).not.toMatch(/Pinia|Tailwind|Sentry|qiankun|Husky|eslint|undefined/)
+    for (const file of ['.git', 'node_modules', 'src/stores', '.cursor', '.gitmodules', 'ai']) {
+      expect(fs.existsSync(path.join(targetDir, file))).toBe(false)
     }
   })
 
-  describe('配置组合', () => {
-    it('应该处理完整配置', async () => {
-      const config = createTestConfig({
-        targetDir: tempDir,
-        framework: 'vue',
-        uiLibrary: 'element-plus',
-        routeMode: 'pageRoutes',
-        manualRoutes: false,
-        pageRoutes: true,
-        i18n: true,
-        sentry: true,
-        eslint: true,
-        husky: true,
-        microFrontend: true,
-        microFrontendEngine: 'qiankun',
-        packageManager: 'pnpm',
-      })
+  it('验证配置和路径后才能写入', async () => {
+    expect(() => assertTargetDirAvailable('  ')).toThrow('不能为空')
+    await expect(generateProject(createConfig({ uiLibrary: 'ant-design' }))).rejects.toThrow('uiLibrary')
+    await expect(generateProject(createConfig({ targetDir: `${root}/../outside` }))).rejects.toThrow('不安全')
+    expect(fs.readdirSync(root)).toEqual([])
+  })
 
-      await expect(generateProject(config)).resolves.not.toThrow()
+  it('已有文件和仅含隐藏文件的目录保持原样', async () => {
+    fs.writeFileSync(targetDir, 'keep')
+    await expect(generateProject(createConfig())).rejects.toThrow('不是目录')
+    expect(fs.readFileSync(targetDir, 'utf8')).toBe('keep')
+    fs.unlinkSync(targetDir)
+    fs.mkdirSync(targetDir)
+    const marker = path.join(targetDir, '.git')
+    fs.writeFileSync(marker, 'keep')
+    await expect(generateProject(createConfig())).rejects.toThrow('不为空')
+    expect(fs.readdirSync(targetDir)).toEqual(['.git'])
+    expect(fs.readFileSync(marker, 'utf8')).toBe('keep')
+  })
+
+  it('拒绝指向空目录的符号链接', async () => {
+    const destination = path.join(root, 'outside')
+    fs.mkdirSync(destination)
+    fs.symlinkSync(destination, targetDir, 'junction')
+    await expect(generateProject(createConfig())).rejects.toThrow('符号链接')
+    expect(fs.readdirSync(destination)).toEqual([])
+    expect(fs.lstatSync(targetDir).isSymbolicLink()).toBe(true)
+  })
+
+  it('提交前再次检查，保留并发写入的文件', async () => {
+    const pending = generateProject(createConfig())
+    fs.mkdirSync(targetDir)
+    fs.writeFileSync(path.join(targetDir, 'other'), 'keep')
+    await expect(pending).rejects.toThrow('不为空')
+    expect(fs.readdirSync(root)).toEqual(['test-project'])
+    expect(fs.readdirSync(targetDir)).toEqual(['other'])
+  })
+
+  it.each([true, false])('写入失败清理临时文件，原空目录存在为 %s', async (exists) => {
+    if (exists) {
+      fs.mkdirSync(targetDir)
+    }
+    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+      throw new Error('cannot move')
     })
-
-    it('应该处理最小配置', async () => {
-      const config = createTestConfig({
-        targetDir: tempDir,
-        i18n: false,
-        sentry: false,
-        eslint: false,
-        husky: false,
-        microFrontend: false,
-      })
-
-      await expect(generateProject(config)).resolves.not.toThrow()
-    })
+    await expect(generateProject(createConfig())).rejects.toThrow('cannot move')
+    expect(fs.readdirSync(root)).toEqual(exists ? ['test-project'] : [])
+    if (exists) {
+      expect(fs.readdirSync(targetDir)).toEqual([])
+    }
   })
 })

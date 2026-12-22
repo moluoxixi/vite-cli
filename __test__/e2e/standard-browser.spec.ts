@@ -34,13 +34,13 @@ describe.sequential('standard 项目浏览器路由', () => {
 
       try {
         projectDir = await createTempDir(`vite-cli-browser-${testCase.framework}-`)
-        browser = await chromium.launch({ headless: true })
+        browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
         await generateProject(createConfig(testCase.framework, testCase.routeMode, projectDir))
         const install = await execa('pnpm', ['install', '--prefer-offline'], {
           cwd: projectDir,
           reject: false,
         })
-        expect(install.exitCode, install.stderr).toBe(0)
+        expect(install.exitCode, `${install.stdout}\n${install.stderr}`).toBe(0)
 
         server = await createGeneratedViteServer(projectDir, testCase.framework)
         expect(server.config.base).toBe('/app/')
@@ -88,6 +88,8 @@ describe.sequential('standard 项目浏览器路由', () => {
 
         await navigateThroughNestedMenu(page, testCase.framework)
         await page.locator('h3').getByText('三级标题').waitFor()
+        expect(await page.locator('h1').textContent()).toBe('指南')
+        expect(await page.locator('h2').textContent()).toBe('进阶')
         expect(await page.getByText('三级标题', { exact: true }).count()).toBeGreaterThan(0)
         expect(new URL(page.url()).pathname).toBe(testCase.deepPath)
         await page.goto(new URL('/app/about', serverUrl).href)

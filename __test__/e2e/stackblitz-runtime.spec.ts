@@ -72,7 +72,7 @@ describe.sequential('stackBlitz 载荷运行契约', () => {
         expect(generatedEnv).toContain('VITE_STANDALONE=true')
       }
 
-      browser = await chromium.launch({ headless: true })
+      browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
       const page = await browser.newPage()
       const pageErrors: string[] = []
       const networkErrors: string[] = []

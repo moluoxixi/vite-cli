@@ -5,6 +5,8 @@
 
 import path from 'node:path'
 import fs from 'fs-extra'
+import { getRouteModeOptions } from '@/constants'
+import type { FrameworkType } from '@/types'
 import type { TemplateInfo } from './template-validator'
 
 /**
@@ -135,23 +137,17 @@ export function getTemplateDependencyPaths(template: TemplateInfo, templatesDir:
     searchPaths.push(path.join(templatesDir, 'common/base'))
   }
 
-  // 如果是微前端 base，需要包含对应的 framework base 和可能的 feature
-  if (template.name.includes('/micro-frontends/')) {
-    const framework = template.name.split('/')[0] // vue 或 react
-    searchPaths.push(path.join(templatesDir, framework, 'base'))
-
-    // 微前端 base 可能会使用 pinia feature 中的 stores
-    // 检查是否存在 pinia feature
-    const piniaFeaturePath = path.join(templatesDir, framework, 'features', 'pinia')
-    if (fs.existsSync(piniaFeaturePath)) {
-      searchPaths.push(piniaFeaturePath)
-    }
+  if (template.framework && template.type !== 'framework-base') {
+    searchPaths.push(path.join(templatesDir, template.framework, 'base'))
   }
-
-  // 如果是 feature，需要包含对应的 framework base
-  if (template.name.includes('/features/')) {
-    const framework = template.name.split('/')[0] // vue 或 react
-    searchPaths.push(path.join(templatesDir, framework, 'base'))
+  // 两框架共用同一份词典。每个项目都包含且只包含一种路由实现。
+  if (template.type === 'framework-feature' && template.name.endsWith('/i18n')) {
+    searchPaths.push(path.join(templatesDir, 'common/features/i18n'))
+  }
+  if (template.type === 'framework-base' && template.framework) {
+    for (const mode of getRouteModeOptions(template.framework as FrameworkType)) {
+      searchPaths.push(path.join(templatesDir, template.framework, 'features', mode.value))
+    }
   }
 
   return searchPaths

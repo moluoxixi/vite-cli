@@ -8,8 +8,10 @@
     "test": "vitest run",
     "test:unit": "vitest run unit",
     "test:e2e": "pnpm test:e2e:core && pnpm test:e2e:browser",
-    "test:e2e:core": "vitest run e2e --exclude e2e/full-matrix.spec.ts --exclude e2e/standard-browser.spec.ts --exclude e2e/qiankun-lifecycle.spec.ts",
+    "test:e2e:core": "vitest run e2e --exclude e2e/full-matrix.spec.ts --exclude e2e/standard-browser.spec.ts --exclude e2e/qiankun-lifecycle.spec.ts --exclude e2e/stackblitz-runtime.spec.ts --exclude e2e/generation-matrix.spec.ts --exclude e2e/packed-cli.spec.ts",
     "test:e2e:browser": "vitest run e2e/standard-browser.spec.ts e2e/qiankun-lifecycle.spec.ts e2e/stackblitz-runtime.spec.ts --no-file-parallelism --maxWorkers=1",
+    "test:generation": "vitest run e2e/generation-matrix.spec.ts --retry=0",
+    "test:pack": "vitest run e2e/packed-cli.spec.ts --retry=0",
     "test:matrix": "vitest run e2e/full-matrix.spec.ts",
     "test:build-smoke": "vitest run e2e/build-smoke.spec.ts",
     "type-check": "tsc --noEmit -p tsconfig.json",
@@ -21,8 +23,8 @@
   "devDependencies": {
     "@types/fs-extra": "catalog:type",
     "@types/node": "catalog:type",
-    "@vitest/coverage-v8": "^4.0.17",
-    "@vitest/ui": "^4.0.17",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
     "compressing": "catalog:",
     "execa": "^9.6.1",
     "fs-extra": "catalog:build",
@@ -31,7 +33,7 @@
     "single-spa": "^5.9.2",
     "typescript": "catalog:dev",
     "vite": "catalog:dev",
-    "vitest": "^4.0.17",
+    "vitest": "^4.1.12",
     "yaml": "catalog:dev"
   }
 }

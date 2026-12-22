@@ -4,6 +4,7 @@
  */
 
 import type { ProjectConfigType } from '../types/index.ts'
+import { resolveConfigMatrixPreset } from './configMatrix.ts'
 
 export const TEMPLATE_GALLERY_SCHEMA_VERSION = 1 as const
 export const DEFAULT_TEMPLATE_GALLERY_BASE_PATH = '/vite-cli/'
@@ -45,9 +46,46 @@ export interface TemplateGalleryEntry {
 export interface TemplateGalleryManifest {
   schemaVersion: typeof TEMPLATE_GALLERY_SCHEMA_VERSION
   commit: string
+  /** 旧清单不包含发布版本，只提供在线查看和下载。 */
+  cliVersion?: string
   generatedAt: string
   count: number
   entries: TemplateGalleryEntry[]
+}
+
+/** 只接受具体的 npm 发布版本，禁止版本范围、标签和 shell 参数。 */
+export function parseGalleryCliVersion(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 256) {
+    throw new TypeError('模板展厅 cliVersion 无效')
+  }
+  const match = value.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([\da-z-]+(?:\.[\da-z-]+)*))?$/i)
+  if (!match
+    || match.slice(1, 4).some(part => !Number.isSafeInteger(Number(part)))
+    || match[4]?.split('.').some(part => /^0\d+$/.test(part))) {
+    throw new TypeError('模板展厅 cliVersion 无效')
+  }
+  return value
+}
+
+/** 复制命令前确认标识属于 CLI 的合法预设，且与页面上显示的选项一致。 */
+export function createGalleryPresetCommand(entry: TemplateGalleryEntry, cliVersion: string): string {
+  const version = parseGalleryCliVersion(cliVersion)
+  assertGalleryPreset(entry)
+  return `npx @moluoxixi/create-app@${version} my-app --preset ${entry.slug} --yes`
+}
+
+/** 命令、展示选项和下载地址必须指向同一预设。旧 v1 清单省略两个新增开关。 */
+export function assertGalleryPreset(entry: TemplateGalleryEntry): void {
+  const preset = resolveConfigMatrixPreset(entry.slug)
+  const config = { store: true, tailwind: true, ...entry.config }
+  const keys = Object.keys(preset) as (keyof typeof preset)[]
+  if (keys.some(key => config[key] !== preset[key])) {
+    throw new TypeError(`展厅组合配置与预设不一致: ${entry.slug}`)
+  }
+  const urls = createTemplateArtifactUrls(entry.slug)
+  if (entry.urls.demo !== urls.demo || entry.urls.download !== urls.download || entry.urls.stackblitz !== urls.stackblitz) {
+    throw new TypeError(`展厅组合 URL 契约不一致: ${entry.slug}`)
+  }
 }
 
 export interface StackBlitzProjectPayload {
@@ -111,6 +149,17 @@ export function parseTemplateGalleryManifest(value: unknown): TemplateGalleryMan
 
   if (value.count !== value.entries.length || !value.entries.every(isTemplateGalleryEntry)) {
     throw new TypeError('模板展厅 manifest 条目不完整')
+  }
+  if (value.cliVersion !== undefined) {
+    parseGalleryCliVersion(value.cliVersion)
+    const seen = new Set<string>()
+    for (const entry of value.entries as TemplateGalleryEntry[]) {
+      if (entry.commit !== value.commit || seen.has(entry.slug)) {
+        throw new TypeError(`模板展厅条目重复或来源版本不一致: ${entry.slug}`)
+      }
+      assertGalleryPreset(entry)
+      seen.add(entry.slug)
+    }
   }
   return value as unknown as TemplateGalleryManifest
 }
@@ -242,9 +291,12 @@ function isTemplateGalleryEntry(value: unknown): boolean {
   if (!isRecord(value)
     || value.schemaVersion !== TEMPLATE_GALLERY_SCHEMA_VERSION
     || typeof value.slug !== 'string'
+    || !/^[a-z0-9][a-z0-9-]*$/.test(value.slug)
     || typeof value.name !== 'string'
     || typeof value.commit !== 'string'
     || !isRecord(value.config)
+    || (value.config.store !== undefined && typeof value.config.store !== 'boolean')
+    || (value.config.tailwind !== undefined && typeof value.config.tailwind !== 'boolean')
     || !isRecord(value.urls)
     || !isRecord(value.sizes)) {
     return false

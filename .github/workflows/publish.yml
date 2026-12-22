@@ -26,11 +26,8 @@ jobs:
         with:
           node-version: 'lts/*'
       - run: pnpm install --frozen-lockfile
-      # 安全审计：检查 high 及以上级别的漏洞
-      # 使用 || true 避免因漏洞导致 CI 失败（仅作为警告）
-      # 如需严格模式，移除 || true
       - name: Security audit
-        run: pnpm audit --audit-level=high || true
+        run: pnpm audit --audit-level=high
 
   # 测试任务
   # 在所有发布操作之前运行，确保代码质量
@@ -41,8 +38,6 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: ['lts/*']
-        # 可选：测试多个 Node.js 版本
-        # node: ['18', '20', '22']
     runs-on: ${{ matrix.os }}
     steps:
       # 检出代码
@@ -55,6 +50,13 @@ jobs:
           node-version: ${{ matrix.node }}
       # 安装项目依赖
       - run: pnpm install --frozen-lockfile
+      - name: Verify generated sources and packed CLI
+        if: runner.os == 'Linux'
+        run: |
+          pnpm type-check
+          pnpm lint
+          pnpm test:generation
+          pnpm test:pack
       - name: Install Chromium with dependencies
         if: runner.os == 'Linux'
         run: pnpm --filter @moluoxixi/vite-cli-test exec playwright install --with-deps chromium
@@ -67,8 +69,8 @@ jobs:
         env:
           CHOKIDAR_USEPOLLING: ${{ runner.os == 'Windows' && 'true' || 'false' }}
 
-  # 全部合法模板组合质量门禁（384 个）按 12 个 shard 并行执行。
-  # 该门禁无 job 超时限制，发布必须等待每个生成模板完成 lint、类型检查和构建。
+  # 全部合法模板组合质量门禁（3072 个）按 12 个 shard 并行执行。
+  # 每个组合完成依赖安装、类型检查、lint 和构建后才能导出。
   full-matrix:
     needs: [test, security]
     strategy:
@@ -86,7 +88,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.14.0'
+          node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Install npm 10 for generated-project coverage
         run: npm install --global npm@10.9.0
@@ -106,6 +108,8 @@ jobs:
   # 仅在分支推送时运行（tag 推送时会被跳过）
   # 自动将 package.json 中的版本号 patch 版本 +1，并提交回仓库
   bump-version:
+    outputs:
+      sha: ${{ steps.bump.outputs.sha }}
     # 依赖测试任务和安全扫描，确保测试通过后才执行
     needs: [test, security, full-matrix]
     # 只在分支推送时运行，tag 推送时跳过此任务
@@ -120,6 +124,7 @@ jobs:
       # 检出代码，需要 token 以获取 push 权限
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
       # 设置 pnpm 包管理器
@@ -138,19 +143,16 @@ jobs:
       # 安装项目依赖
       - run: pnpm install --frozen-lockfile
 
-      # 版本号自增并提交
-      # 1. 使用 pnpm version:patch 自动将版本号 patch 版本 +1（如 2.0.432 -> 2.0.433）
-      # 2. 读取更新后的版本号
-      # 3. 将 package.json 添加到暂存区
-      # 4. 提交更改，使用 [skip ci] 标记避免触发新的 CI 运行
-      # 5. 推送到仓库，使用 || exit 0 确保即使提交失败（如版本号未变化）也不会导致任务失败
+      # 从通过矩阵验证的提交递增版本。分支已前进时让非快进推送失败。
       - name: Bump version and commit
+        id: bump
         run: |
           pnpm version:patch
           VERSION=$(node -p "require('./package.json').version")
           git add package.json
-          git commit -m "chore: bump version to $VERSION [skip ci]" || exit 0
-          git push || exit 0
+          git commit -m "chore: bump version to $VERSION [skip ci]"
+          git push origin HEAD:refs/heads/main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # 发布到 npm 任务
   # 在版本号自增任务完成后执行，或者当版本号自增任务被跳过时（tag 推送场景）也执行
@@ -161,7 +163,8 @@ jobs:
     if: >-
       always() &&
       needs.full-matrix.result == 'success' &&
-      (needs.bump-version.result == 'success' || needs.bump-version.result == 'skipped')
+      ((github.ref_type == 'branch' && needs.bump-version.result == 'success' && needs.bump-version.outputs.sha != '') ||
+       (github.ref_type == 'tag' && needs.bump-version.result == 'skipped'))
     # 使用 Publish 环境进行部署保护，需要审批才能执行
     environment: Publish
     runs-on: ubuntu-latest
@@ -174,9 +177,9 @@ jobs:
     steps:
       # 检出代码（包含已更新的版本号，如果是分支推送场景）
       - uses: actions/checkout@v6
-        # 确保获取最新提交而不是工作流的当前提交
         with:
-          ref: main
+          ref: ${{ needs.bump-version.outputs.sha || github.sha }}
+          fetch-depth: 2
       # 设置 pnpm 包管理器
       - uses: pnpm/action-setup@v4
       # 设置 Node.js 运行环境并配置 npm registry
@@ -190,6 +193,22 @@ jobs:
         run: npm install -g npm@latest
       # 安装项目依赖（包括构建依赖）
       - run: pnpm install --frozen-lockfile
-      # 构建项目并发布到 npm
-      # prepublishOnly 脚本会自动执行构建（在 package.json 中配置）
+      - name: Verify release source and version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION"
+          else
+            test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
+            test "$(git diff --name-only HEAD^ HEAD)" = "package.json"
+          fi
+          printf '%s\n' "$VERSION" > cli-version.txt
+      - run: pnpm test:pack
       - run: pnpm publish:public
+      - name: Record published CLI version
+        uses: actions/upload-artifact@v6
+        with:
+          name: template-gallery-release
+          path: cli-version.txt
+          if-no-files-found: error
+          retention-days: 14

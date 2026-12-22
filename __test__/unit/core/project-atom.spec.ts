@@ -33,6 +33,17 @@ afterEach(async () => {
 })
 
 describe('项目输出 atom', () => {
+  it('按顺序组合状态插件，仅启用状态库时注册一次', () => {
+    const entries = [
+      { id: 'pinia', main: { appSetup: ['createStore()'] } },
+      { id: 'sentry', main: { appSetup: ['init()'], appSetupWithStore: ['installPlugin()'] }, vite: { buildOptions: ['sourcemap: true'] } },
+    ]
+    const output = composeProjectOutput([...entries, ...entries], true)
+    expect(output.main.appSetup).toEqual(['createStore()', 'init()', 'installPlugin()'])
+    expect(output.vite.buildOptions).toEqual(['sourcemap: true'])
+    expect(composeProjectOutput(entries.slice(1), false).main.appSetup).toEqual(['init()'])
+  })
+
   it('应该按模板目录顺序读取并合并 main/vite 贡献', async () => {
     tempDir = path.join(process.cwd(), '__test__', 'temp-atom-test', `atoms-${Date.now()}`)
 

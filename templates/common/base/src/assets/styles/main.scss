@@ -1,8 +1,51 @@
-/**
- * 主样式文件
- * 导入所有样式
- */
+body {
+  margin: 0;
+}
 
-@use './base.scss';
-@use './custom.scss';
-@use './tailwind.scss';
+.template-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 24px;
+  border-bottom: 1px solid #e2e8f0;
+
+  a {
+    padding: 8px 12px;
+    color: #334155;
+    text-decoration: none;
+    border-radius: 6px;
+
+    &:hover,
+    &[aria-current='page'] {
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+  }
+}
+
+.template-content {
+  padding: 24px;
+}
+
+.home-page,
+.about-page,
+.guide-page {
+  max-width: 720px;
+  margin: 2rem auto;
+  color: #1e293b;
+  line-height: 1.6;
+  font-family: system-ui, sans-serif;
+
+  h1, h2, h3 {
+    margin: 1em 0 0.5em;
+    font-weight: 600;
+  }
+
+  h1 { font-size: 2rem; }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.25rem; }
+
+  p {
+    color: #475569;
+  }
+}

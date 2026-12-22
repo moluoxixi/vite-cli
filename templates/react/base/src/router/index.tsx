@@ -1,38 +1,24 @@
-/**
- * 默认路由配置（最小实现）
- * 此文件会被 router feature (manualRoutes/pageRoutes) 覆盖
- */
-
-import { createBrowserRouter } from 'react-router-dom'
+import { Suspense } from 'react'
+import { createBrowserRouter, createHashRouter } from 'react-router-dom'
 import App from '@/App'
-import About from '@/pages/about'
-import Home from '@/pages/home'
+import { routes } from './routes'
 
 interface RouterConfig {
   historyMode?: 'hash' | 'history'
   basename?: string
 }
 
-/**
- * 创建路由实例
- * @param _config 路由配置（默认实现中未使用）
- * @returns 路由实例
- */
-export function createRouter(_config: RouterConfig = {}) {
-  const basename = normalizeBasename(_config.basename)
-  return createBrowserRouter([
+export function createRouter(config: RouterConfig = {}) {
+  const create = config.historyMode === 'hash' ? createHashRouter : createBrowserRouter
+  const basename = config.basename || import.meta.env.BASE_URL
+  const loading = <p role="status">正在加载…</p>
+
+  return create([
     {
       path: '/',
-      element: <App />,
-      children: [
-        { index: true, element: <Home /> },
-        { path: 'about', element: <About /> },
-      ],
+      element: <Suspense fallback={loading}><App /></Suspense>,
+      hydrateFallbackElement: loading,
+      children: routes,
     },
   ], { basename })
-}
-
-function normalizeBasename(basename?: string): string {
-  const value = (basename || import.meta.env.VITE_APP_CODE || '').trim()
-  return value ? `/${value.replace(/^\/+|\/+$/g, '')}` : '/'
 }

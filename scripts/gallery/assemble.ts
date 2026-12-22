@@ -8,8 +8,9 @@ import fs from 'fs-extra'
 
 import { createConfigMatrixSlug, generateConfigMatrix } from '../../src/core/configMatrix.ts'
 import {
-  createTemplateArtifactUrls,
+  assertGalleryPreset,
   normalizeTemplateGalleryBasePath,
+  parseGalleryCliVersion,
   parseStackBlitzProjectPayload,
   parseTemplateGalleryEntry,
   TEMPLATE_GALLERY_SCHEMA_VERSION,
@@ -22,6 +23,7 @@ export interface AssembleGalleryOptions {
   galleryDistDir: string
   outputDir: string
   commit: string
+  cliVersion?: string
   basePath: string
   expectedShards: number
   maxSiteBytes: number
@@ -38,6 +40,44 @@ export interface GallerySizeReport {
 }
 
 export async function assembleGallerySite(options: AssembleGalleryOptions): Promise<GallerySizeReport> {
+  const outputDir = path.resolve(options.outputDir)
+  const parent = path.dirname(outputDir)
+  await assertSiteDestination(outputDir)
+  await fs.ensureDir(parent)
+  const staging = await fs.mkdtemp(path.join(parent, '.gallery-build-'))
+  try {
+    const report = await buildGallerySite({ ...options, outputDir: staging })
+    // 校验完整性和容量后再替换旧站点，防止下载缺失或超限时留下半成品。
+    await assertSiteDestination(outputDir)
+    await fs.move(staging, outputDir, { overwrite: true })
+    return report
+  }
+  finally {
+    await fs.remove(staging)
+  }
+}
+
+/** 只允许写入新目录、空目录或本脚本生成的站点。 */
+async function assertSiteDestination(outputDir: string): Promise<void> {
+  const stat = fs.lstatSync(outputDir, { throwIfNoEntry: false })
+  if (!stat) {
+    return
+  }
+  if (stat.isDirectory()) {
+    const contents = await fs.readdir(outputDir)
+    if (!contents.length || (contents.includes('.nojekyll') && contents.includes('manifest.json')
+      && contents.includes('index.html') && contents.includes('demos'))) {
+      return
+    }
+  }
+  throw new Error(`展厅输出路径不是空目录或已有展厅: ${outputDir}`)
+}
+
+async function buildGallerySite(options: AssembleGalleryOptions): Promise<GallerySizeReport> {
+  const cliVersion = options.cliVersion === undefined ? undefined : parseGalleryCliVersion(options.cliVersion)
+  if (!Number.isSafeInteger(options.maxSiteBytes) || options.maxSiteBytes <= 0) {
+    throw new TypeError('展厅大小上限无效')
+  }
   const expectedSlugs = new Set(options.expectedSlugs
     || generateConfigMatrix().map(entry => createConfigMatrixSlug(entry.config)))
   const expectedEntryCount = expectedSlugs.size
@@ -45,8 +85,11 @@ export async function assembleGallerySite(options: AssembleGalleryOptions): Prom
     .filter(entry => entry.isDirectory() && /^template-gallery-shard-\d+$/.test(entry.name))
     .sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true }))
 
-  if (shardDirs.length !== options.expectedShards) {
+  if (!Number.isSafeInteger(options.expectedShards) || options.expectedShards < 1 || shardDirs.length !== options.expectedShards) {
     throw new Error(`展厅 shard 数量错误: 预期 ${options.expectedShards}，实际 ${shardDirs.length}`)
+  }
+  if (shardDirs.some((shard, index) => shard.name !== `template-gallery-shard-${index}`)) {
+    throw new Error('展厅 shard 编号必须从 0 开始且连续')
   }
 
   const entries: TemplateGalleryEntry[] = []
@@ -80,16 +123,12 @@ export async function assembleGallerySite(options: AssembleGalleryOptions): Prom
     if (entry.commit !== options.commit) {
       throw new Error(`展厅组合 commit 不一致: ${entry.slug}`)
     }
-    const expectedUrls = createTemplateArtifactUrls(entry.slug)
-    if (JSON.stringify(entry.urls) !== JSON.stringify(expectedUrls)) {
-      throw new Error(`展厅组合 URL 契约不一致: ${entry.slug}`)
-    }
+    assertGalleryPreset(entry)
   }
   if (expectedSlugs.size > 0) {
     throw new Error(`展厅缺少组合: ${Array.from(expectedSlugs).slice(0, 3).join(', ')}`)
   }
 
-  await fs.emptyDir(options.outputDir)
   await fs.copy(options.galleryDistDir, options.outputDir)
   const basePath = normalizeTemplateGalleryBasePath(options.basePath)
 
@@ -104,8 +143,21 @@ export async function assembleGallerySite(options: AssembleGalleryOptions): Prom
     await assertEntryArtifacts(entry.slug, sourceDemoDir, sourceZipPath, sourceStackBlitzPath)
 
     const demoDir = path.join(options.outputDir, 'demos', entry.slug)
-    await fs.copy(sourceDemoDir, demoDir)
-    await injectHistoryRestore(path.join(demoDir, 'index.html'), basePath, entry.slug)
+    // 安装工具和开发期检查不改变运行能力。每组保留一份已构建的演示，保留所有历史 URL。
+    const demoSlug = createConfigMatrixSlug({
+      ...entry.config,
+      packageManager: 'pnpm',
+      eslint: false,
+      husky: false,
+    })
+    if (entry.slug !== demoSlug && entrySources.has(demoSlug)) {
+      const target = JSON.stringify(`${basePath}demos/${demoSlug}/`)
+      await fs.outputFile(path.join(demoDir, 'index.html'), `<!doctype html><meta charset="utf-8"><title>Demo</title><script>location.replace(${target}+location.search+location.hash)</script>`)
+    }
+    else {
+      await fs.copy(sourceDemoDir, demoDir)
+      await injectHistoryRestore(path.join(demoDir, 'index.html'), basePath, entry.slug)
+    }
     const outputZipPath = path.join(options.outputDir, ...entry.urls.download.split('/'))
     const outputStackBlitzPath = path.join(options.outputDir, ...entry.urls.stackblitz.split('/'))
     await fs.copy(
@@ -131,6 +183,7 @@ export async function assembleGallerySite(options: AssembleGalleryOptions): Prom
   const manifest: TemplateGalleryManifest = {
     schemaVersion: TEMPLATE_GALLERY_SCHEMA_VERSION,
     commit: options.commit,
+    cliVersion,
     generatedAt: new Date().toISOString(),
     count: entries.length,
     entries,
@@ -157,7 +210,7 @@ async function assertEntryArtifacts(
     if (!await fs.pathExists(requiredPath)) {
       throw new Error(`展厅组合缺少制品 ${slug}: ${requiredPath}`)
     }
-    const stat = await fs.stat(requiredPath)
+    const stat = await fs.lstat(requiredPath)
     if (!stat.isFile() || stat.size === 0) {
       throw new Error(`展厅组合制品为空或类型错误 ${slug}: ${requiredPath}`)
     }
@@ -173,7 +226,19 @@ async function injectHistoryRestore(indexPath: string, basePath: string, slug: s
 }
 
 function create404Html(basePath: string): string {
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在恢复页面</title></head><body><script>(function(){var base=${JSON.stringify(basePath)};var prefix=base+'demos/';var path=location.pathname;if(!path.startsWith(prefix)){location.replace(base);return}var rest=path.slice(prefix.length).split('/');var slug=rest.shift();if(!slug){location.replace(base);return}var route=rest.join('/');var target=prefix+slug+'/?__gallery_redirect='+encodeURIComponent(route);var query=location.search?('&'+location.search.slice(1)):'';location.replace(target+query+location.hash)})()</script></body></html>`
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在恢复页面</title></head><body>
+<script>
+  const base = ${JSON.stringify(basePath)}
+  const prefix = base + 'demos/'
+  const [slug, ...segments] = location.pathname.slice(prefix.length).split('/')
+  const route = segments.join('/')
+  if (!location.pathname.startsWith(prefix) || !slug || !route) {
+    location.replace(base)
+  } else {
+    const query = location.search ? '&' + location.search.slice(1) : ''
+    location.replace(prefix + slug + '/?__gallery_redirect=' + encodeURIComponent(route) + query + location.hash)
+  }
+</script></body></html>`
 }
 
 async function createSizeReport(
@@ -212,15 +277,17 @@ async function directorySize(directoryPath: string): Promise<number> {
 }
 
 function formatBytes(value: number): string {
-  return `${(value / 1024 / 1024).toFixed(1)} MB`
+  return `${(value / 1024 / 1024).toFixed(1)} MiB`
 }
 
 async function main(): Promise<void> {
+  const versionFile = process.env.GALLERY_CLI_VERSION_FILE
   const options: AssembleGalleryOptions = {
     artifactsDir: path.resolve(process.env.MATRIX_ARTIFACTS_DIR || '.gallery-shards'),
     galleryDistDir: path.resolve(process.env.GALLERY_DIST_DIR || 'gallery/dist'),
     outputDir: path.resolve(process.env.GALLERY_OUTPUT_DIR || '.gallery-site'),
     commit: process.env.GALLERY_COMMIT || '',
+    cliVersion: versionFile ? (await fs.readFile(versionFile, 'utf8')).trim() : process.env.GALLERY_CLI_VERSION,
     basePath: process.env.GALLERY_BASE_PATH || '/vite-cli/',
     expectedShards: Number(process.env.GALLERY_EXPECTED_SHARDS || 12),
     maxSiteBytes: Number(process.env.GALLERY_MAX_BYTES || DEFAULT_MAX_SITE_BYTES),

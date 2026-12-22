@@ -9,7 +9,6 @@ export default {
       'import { createRouter } from \'@/router\'',
       '',
       'import \'@/assets/styles/main.scss\'',
-      'import \'@/assets/fonts/index.css\'',
     ],
   },
   vite: {

@@ -13,6 +13,7 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import Components from 'unplugin-vue-components/vite'
 import { defineConfig } from 'vite'
 
+import { version as cliVersion } from '../package.json'
 import { createConfigMatrixSlug, generateConfigMatrix } from '../src/core/configMatrix.ts'
 import {
   createTemplateArtifactUrls,
@@ -114,6 +115,7 @@ function createDevelopmentManifest() {
   return {
     schemaVersion: TEMPLATE_GALLERY_SCHEMA_VERSION,
     commit: 'development',
+    cliVersion,
     generatedAt: new Date().toISOString(),
     count: entries.length,
     entries,

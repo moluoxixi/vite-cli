@@ -15,21 +15,15 @@ import fs from 'fs-extra'
  * @throws {Error} 如果路径不安全
  */
 export function validatePath(filePath: string, baseDir?: string): void {
-  // 检查路径遍历攻击（..）
-  if (filePath.includes('..')) {
-    throw new Error(`不安全的路径: ${filePath}`)
-  }
-
-  // 检查 home 目录路径（~/ 或 ~\），但允许 Vite 别名如 ~pages、~page
-  if (/~[/\\]/.test(filePath)) {
+  // 只拒绝独立的路径段，保留合法文件名、Windows 短路径与 Vite 的 ~pages 别名。
+  if (/(?:^|[/\\])(?:\.\.|~)(?:[/\\]|$)/.test(filePath)) {
     throw new Error(`不安全的路径: ${filePath}`)
   }
 
   // 如果提供了基础目录，确保路径在基础目录内
   if (baseDir) {
-    const resolvedPath = path.resolve(filePath)
-    const resolvedBase = path.resolve(baseDir)
-    if (!resolvedPath.startsWith(resolvedBase)) {
+    const relative = path.relative(baseDir, filePath)
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
       throw new Error(`路径超出允许范围: ${filePath}`)
     }
   }

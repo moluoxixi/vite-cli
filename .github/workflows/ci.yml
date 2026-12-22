@@ -21,10 +21,10 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.14.0'
+          node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Security audit
-        run: pnpm audit --audit-level=high || true
+        run: pnpm audit --audit-level=high
 
   # 代码质量检查
   lint:
@@ -34,7 +34,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.14.0'
+          node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Type check
         run: pnpm type-check
@@ -49,10 +49,14 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.14.0'
+          node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Run unit tests
         run: pnpm test:unit
+      - name: Check all generated sources and the npm package
+        run: |
+          pnpm test:generation
+          pnpm test:pack
 
   # E2E 测试（多平台矩阵）
   e2e-test:
@@ -67,7 +71,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.14.0'
+          node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium
         run: pnpm --filter @moluoxixi/vite-cli-test exec playwright install chromium
@@ -76,7 +80,7 @@ jobs:
         env:
           CHOKIDAR_USEPOLLING: ${{ runner.os == 'Windows' && 'true' || 'false' }}
 
-  # 全部合法组合（384 个）按 12 个 shard 并行执行
+  # 全部合法组合（3072 个）按 12 个 shard 并行执行
   full-matrix:
     needs: [lint, unit-test]
     strategy:
@@ -92,7 +96,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: '22.14.0'
+          node-version: '22.x'
       - run: pnpm install --frozen-lockfile
       - name: Install npm 10 for generated-project coverage
         run: npm install --global npm@10.9.0

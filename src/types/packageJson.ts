@@ -16,6 +16,7 @@ export interface PackageJson {
   author?: string
   /** 包管理器及版本 */
   packageManager?: string
+  engines?: { node?: string }
   /** 脚本命令 */
   scripts?: Record<string, string>
   /** 生产依赖 */

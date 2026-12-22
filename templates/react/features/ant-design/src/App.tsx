@@ -9,14 +9,13 @@ import {
   HomeOutlined,
   InfoCircleOutlined,
 } from '@ant-design/icons'
-import { ConfigProvider, Layout, Typography } from 'antd'
+import { ConfigProvider, Layout, Menu, Typography } from 'antd'
+import type { MenuProps } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import SubMenu from '@/components/SubMenu'
-import type { MenuRouteType } from '@/components/SubMenu'
 
 const { Content, Header } = Layout
 
-const menuItems: MenuRouteType[] = [
+const menuItems: MenuProps['items'] = [
   { key: '/', icon: <HomeOutlined />, label: 'Home' },
   { key: '/about', icon: <InfoCircleOutlined />, label: 'About' },
   {
@@ -59,11 +58,11 @@ function App(): JSX.Element {
           <Typography.Title level={4} style={{ color: '#fff', margin: '0 32px 0 0' }}>
             React Template
           </Typography.Title>
-          <SubMenu
+          <Menu
+            items={menuItems}
             mode="horizontal"
             onClick={({ key }) => navigate(key)}
-            routes={menuItems}
-            selectedKeys={[location.pathname]}
+            selectedKeys={[location.pathname === '/home' ? '/' : location.pathname]}
             theme="dark"
           />
         </Header>

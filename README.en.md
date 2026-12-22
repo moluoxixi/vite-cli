@@ -1,242 +1,93 @@
 # @moluoxixi/create-app
 
-[Chinese](README.md) | **English**
+[简体中文](README.md) | **English**
 
-> A project scaffolding CLI built on an atomic layered composition architecture
+Create a Vue 3 or React 18 application with Vite and TypeScript. Each project includes a router, sample pages, a small Axios client and a README that describes the selected tools. Edit the generated source and Vite configuration directly.
 
-Browse and try every verified template combination in the [Vite Template Gallery](https://moluoxixi-template.github.io/vite-cli/).
+[Explore the template gallery](https://moluoxixi-template.github.io/vite-cli/) · [Source code](https://github.com/moluoxixi/vite-cli)
 
-## Quick Start
+## Quick start
 
-```bash
-# With npx
-npx @moluoxixi/create-app
+Node.js 24 LTS is recommended. Supported versions are 22.18+ on the 22.x line and 24 or later. Choose one of the following commands to start the interactive setup.
 
-# With pnpm
-pnpm create @moluoxixi/app
-
-# With npm
-npm create @moluoxixi/app
+```sh
+npx @moluoxixi/create-app@latest my-app
+pnpm dlx @moluoxixi/create-app@latest my-app
 ```
 
-## Features
+Preview a small React project, then create it with the same choices.
 
-- **Atomic layered architecture** - Flexible composition through L0/L1/L2 template layers
-- **Framework support** - Vue 3 and React 18
-- **UI libraries** - Element Plus for Vue and Ant Design for React
-- **TypeScript** - Comprehensive type support
-- **Routing** - Vue Router and React Router with manual and file-system routing
-- **State management** - Pinia for Vue and Zustand for React
-- **Internationalization** - Optional vue-i18n and react-i18next support
-- **Error monitoring** - Optional Sentry integration
-- **Code quality** - Optional ESLint, Commitlint, and Husky
-- **Micro-frontends** - Optional qiankun integration
-
-## Roadmap
-
-The following work is planned. Contributions are welcome:
-
-- [ ] **Refactor the Ant Design Vue template** - Improve the ant-design-vue template structure and configuration
-- [ ] **Add micro-app support** - Enable it after independent entry points and lifecycle validation are available
-- [x] **Refactor the Ant Design template** - The React Ant Design template is available
-- [x] **Complete the React generation pipeline** - Standard and qiankun entry points and feature combinations are available
-- [x] **Decouple main.ts.ejs** - Improve maintainability by decoupling the Vue entry template
-- [x] **Decouple main.tsx.ejs** - Improve maintainability by decoupling the React entry template
-- [x] **Decouple vite.config.ts.ejs** - Improve maintainability by decoupling the Vite configuration template
-
-## Bundled Source Code
-
-Every generated project contains the following transparent source code:
-
-| Source directory | Purpose |
-|------------------|---------|
-| `src/apis/ajax` | Axios-based HTTP request utilities that can be read and modified directly |
-
-Generated projects keep only the public `axios` runtime dependency and no longer depend on the opaque `@moluoxixi/ajax-package` package.
-
-Projects with ESLint enabled also include `@moluoxixi/eslint-config`.
-
-## Source Directory Structure
-
-The project uses a modular architecture that separates business logic from utilities:
-
-```text
-src/
-|-- commands/              # CLI commands
-|   |-- index.ts           # Command exports
-|   `-- create.ts          # Create command implementation
-|
-|-- constants/             # Constants
-|   `-- index.ts           # File constants, path constants, and more
-|
-|-- core/                  # Core business logic
-|   |-- index.ts           # Core module exports
-|   |-- feature.ts         # Feature discovery, mapping, and rendering
-|   |-- capabilities.ts    # Single registry of officially supported capabilities
-|   |-- projectConfig.ts   # Configuration normalization and validation
-|   |-- projectAtom.ts     # Atom contribution composition by directory order
-|   |-- projectOutput.ts   # Final entry files and transparent Vite config
-|   |-- prompts.ts         # Interactive configuration prompts
-|   `-- template.ts        # Template copying and merging
-|
-|-- generators/            # Project generators
-|   |-- index.ts           # Generator exports
-|   `-- project.ts         # Core project generation logic
-|
-|-- types/                 # TypeScript types
-|   |-- index.ts           # Public type exports
-|   |-- features.ts        # Feature-related types
-|   `-- packageJson.ts     # package.json types
-|
-|-- utils/                 # Pure utilities without business logic
-|   |-- index.ts           # Utility exports
-|   |-- deepMerge.ts       # Deep object merging
-|   |-- file.ts            # File operations and path handling
-|   |-- install.ts         # Dependency installation and Git initialization
-|   |-- npmConfig.ts       # npm configuration loading
-|   `-- sortDependencies.ts # Dependency sorting
-|
-|-- index.ts               # CLI entry point
-`-- test.ts                # Test script
+```sh
+npx @moluoxixi/create-app@latest demo --framework react --ui none --no-store --router manual --dry-run
+npx @moluoxixi/create-app@latest demo --framework react --ui none --no-store --router manual --yes
+cd demo
+npm run dev
 ```
 
-### Directory Responsibilities
+To create a Vue micro frontend with Element Plus, Pinia, Tailwind CSS, internationalization, Sentry, ESLint and Git hooks, run the following commands.
 
-- **`commands/`** - Implements CLI commands, user interaction, and flow control
-- **`core/`** - Owns feature management, template rendering, and configuration collection
-- **`generators/`** - Generates complete projects from normalized configuration
-- **`utils/`** - Provides independent, reusable utility functions without business logic
-- **`types/`** - Defines TypeScript types for compile-time safety
-- **`constants/`** - Centralizes constants and configuration values
-
-### Design Principles
-
-1. **Separation of concerns** - Business logic belongs in `core/`; reusable utilities belong in `utils/`
-2. **Modularity** - Every module has a focused responsibility
-3. **Type safety** - TypeScript types cover the complete generation pipeline
-4. **Extensibility** - Features are discovered from the file system instead of a manually maintained list
-
-## Generated Project Structure
-
-Example output:
-
-```text
-my-project/
-|-- .husky/                # Git hooks
-|-- scripts/               # Build scripts
-|-- src/
-|   |-- apis/              # API request layer
-|   |-- assets/            # Static assets
-|   |-- components/        # Shared components
-|   |-- constants/         # Constants
-|   |-- directives/        # Vue directives
-|   |-- layouts/           # Layout components
-|   |-- locales/           # Localization files
-|   |-- pages/             # Page components
-|   |-- router/            # Router configuration
-|   |-- stores/            # State management
-|   |-- utils/             # Utilities
-|   |-- App.vue / App.tsx  # Framework-specific root component
-|   `-- main.ts / main.tsx # Framework-specific entry point
-|-- .env                   # Environment variables
-|-- package.json           # Project configuration
-|-- vite.config.ts         # Vite configuration
-|-- eslint.config.ts       # Optional ESLint configuration
-`-- tsconfig.json          # TypeScript configuration
-```
-
-Templates are composed in the following order, with directories acting as capability boundaries:
-
-```text
-templates/common/base
-  -> templates/<framework>/base
-  -> templates/common/features/*
-  -> templates/<framework>/features/*
-  -> templates/<framework>/micro-frontends/qiankun/base
-  -> templates/<framework>/micro-frontends/qiankun/features/*
-```
-
-Standard projects contain no qiankun imports, dependencies, or lifecycle code. Qiankun projects can still run independently and support mount, unmount, and remount inside a host application. Both modes produce ordinary `main.ts` / `main.tsx` and `vite.config.ts` files without exposing atoms or internal composition loaders to application code.
-
-## Commands
-
-```bash
-# Development
+```sh
+npx @moluoxixi/create-app@latest dashboard --framework vue --ui element-plus --store --tailwind --i18n --sentry --eslint --husky --micro qiankun --package-manager pnpm --yes
+cd dashboard
 pnpm dev
+```
 
-# Build
-pnpm build
+## Options
 
-# Build and package
-pnpm build:zip
+Use `create-app [project-name]` or `create-app create [project-name]`. The interactive setup asks only for missing choices. Explicit options override presets, and presets override defaults. Without a terminal, supply `--yes`, a preset or all required answers.
 
-# Type checking
+| Option | Choices or behavior | Default for unattended creation |
+| --- | --- | --- |
+| `--framework` | `vue`, `react` | `vue` |
+| `--ui` | `element-plus` for Vue, `ant-design` for React, or `none` | The framework's UI library |
+| `--router` | `pages` for vite-plugin-pages, `manual` for an explicit route table | `pages` |
+| `--store` | Pinia or Zustand | On |
+| `--eslint` | ESLint with TypeScript ESLint and framework plugins | On |
+| `--tailwind`, `--i18n`, `--sentry`, `--husky` | Tailwind CSS, translations, error monitoring, Git hooks | Off |
+| `--micro qiankun` | Create a qiankun child app. Use `--no-micro` for a standalone app | Standalone |
+| `--package-manager` | `pnpm`, `npm`, `yarn` (Classic) | Detected package manager, falling back to pnpm |
+| `--git`, `--install` | Initialize Git and install dependencies. Use `--no-git` and `--no-install` independently | On |
+| `--author`, `--description` | Set package.json metadata | Empty author, `A Vite project` |
+| `--preset <slug>` | Select a built-in combination and skip prompts | None |
+| `-y`, `--yes` | Accept defaults. An omitted project name becomes `my-app` | Off |
+| `--dry-run` | Show the plan and selected templates without writing a project | Off |
+
+Use `--no-*` to turn off a boolean feature, such as `--no-eslint`. See `--help` for the complete list. The gallery offers versioned commands, demos, source ZIPs and StackBlitz. You can customize a preset with additional flags.
+
+```sh
+npx @moluoxixi/create-app@latest demo --preset v1-vue-element-plus-standard-pages-pnpm-i0-s0-e1-h0 --no-tailwind --no-git --no-install
+```
+
+Choose a new or empty directory directly under the current directory. The CLI rejects files, symbolic links and non-empty directories. It skips Git initialization inside an existing working tree and leaves staging, commits and remotes to you. If installation fails, the project remains available. The CLI exits with a nonzero status and prints a retry command. Keep the lockfile created by the package manager.
+
+## Generated project
+
+- Vue uses Vue Router. React uses React Router. Register manual routes in `src/router/routes.ts` or `src/router/routes.tsx`. For file-based routing, add pages to `src/pages`.
+- `src/apis/request.ts` uses `axios.create`. See `src/apis/services/example.ts` for a paginated request. Add authentication, response mapping and error handling to match your API.
+- Use `.env.local` to set `VITE_API_BASE_URL`, `VITE_TIMEOUT` and `VITE_APP_CODE`. Set `API_PROXY_TARGET` to forward development API requests. All `VITE_` variables are visible to the browser.
+- Sentry starts reporting errors when `VITE_SENTRY_DSN` is present. Production source map uploads require `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN`. Keep the token in the build environment.
+- The project README lists commands for development, type checking, building, previewing and optional tools. Husky installs hooks only when enabled in a project with its own Git repository.
+
+## Developing the CLI
+
+Use the pnpm version specified by the root `packageManager` field and run these commands from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm audit
+pnpm dev demo --dry-run
 pnpm type-check
-
-# Linting
-pnpm lint:eslint
-
-# Commit changes
-pnpm commit
+pnpm lint
+pnpm test:unit
+pnpm test:generation
+pnpm test:pack
+pnpm --filter @moluoxixi/vite-cli-test exec playwright install chromium
+pnpm test:e2e
+pnpm gallery:build
 ```
 
-## Configuration Options
-
-### Required Options
-
-| Option | Type | Description |
-|--------|------|-------------|
-| Project name | string | The generated package name |
-| Framework | vue / react | The supported frontend framework |
-| UI library | element-plus / ant-design | The UI library available for the selected framework |
-| Routing mode | manualRoutes / pageRoutes | Manual or file-system routing |
-| Package manager | pnpm / npm / yarn | The package manager used by the generated project |
-
-### Optional Features
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| Internationalization | boolean | true | Enables vue-i18n or react-i18next |
-| Error monitoring | boolean | false | Enables Sentry integration |
-| ESLint | boolean | true | Enables ESLint rules |
-| Git hooks | boolean | true | Enables Husky and Commitlint |
-| Micro-frontend | boolean | false | Enables qiankun; disabled projects keep a clean standard entry point |
-
-## Development
-
-```bash
-# Clone the repository
-git clone https://github.com/moluoxixi/create-app.git
-
-# Install dependencies
-pnpm install
-
-# Run tests
-pnpm test
-
-# Build
-pnpm build
-```
+`pnpm test:generation` compares the output for all 3,072 presets. `pnpm test:pack` installs the actual npm package outside the repository. The full installation and build matrix, `pnpm test:matrix`, is a longer run. See the [testing guide](__test__/README.md) for shards, browser tests and artifacts.
 
 ## License
 
-MIT
-
-<!-- AIRULES:TRELLIS:START -->
-
-## Trellis Workflow
-
-This project uses Trellis to manage AI-assisted development. When working in this repository with an AI coding assistant, you can use prompts such as:
-
-```text
-Use Trellis to start this task: <describe the task>
-Use Trellis to continue the current task.
-Use Trellis to check the current changes.
-Use Trellis to finish this work session.
-```
-
-The AI assistant selects the available command or skill for the current host. Workflow, task, and specification state is stored under `.trellis/`.
-
-Place interface documentation, business requirements, and other source material in `.trellis/knowledge/sources/`. On every turn, the AI checks for changes, organizes sources by domain and stable entity under `.trellis/knowledge/library/`, and updates `.trellis/knowledge/index.md`. It asks questions only when ambiguity would materially affect the result.
-
-<!-- AIRULES:TRELLIS:END -->
+[MIT](LICENSE.txt)

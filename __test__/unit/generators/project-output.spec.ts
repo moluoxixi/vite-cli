@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import fs from 'fs-extra'
 import { generateProject } from '@/generators/project'
 import type { ProjectConfigType } from '@/types'
-import { TRANSPARENT_AJAX_SOURCE_FILES } from '@test/test-utils'
 
 let tempDir: string
 
@@ -60,23 +59,14 @@ function expectTransparentViteConfig(viteConfig: string): void {
   expect(viteConfig).not.toContain('@moluoxixi/vite-config')
 }
 
-async function expectTransparentAjaxOutput(packageJson: GeneratedPackageJson): Promise<void> {
-  expect(packageJson.dependencies).toHaveProperty('axios', '^1.16.1')
+async function expectAxiosOutput(packageJson: GeneratedPackageJson): Promise<void> {
+  expect(packageJson.dependencies).toHaveProperty('axios')
   expect(packageJson.dependencies).not.toHaveProperty('@moluoxixi/ajax-package')
-  for (const fileName of TRANSPARENT_AJAX_SOURCE_FILES) {
-    expect(await fs.pathExists(path.join(tempDir, 'src/apis/ajax', fileName))).toBe(true)
-  }
-
-  const requestContent = await readGeneratedFile('src/apis/request.ts')
-  expect(requestContent).toContain('from \'./ajax\'')
-  expect(requestContent).not.toContain('@moluoxixi/ajax-package')
-
-  const clientContent = await readGeneratedFile('src/apis/ajax/BaseHttpClient.ts')
-  expect(clientContent).toContain('this.instance = axios.create(axiosConfig)')
-
-  const pathContent = await readGeneratedFile('src/apis/ajax/path.ts')
-  expect(pathContent).toContain('from \'./readValueByPath\'')
-  expect(pathContent).not.toContain('@moluoxixi/utils')
+  expect(await fs.pathExists(path.join(tempDir, 'src/apis/ajax'))).toBe(false)
+  const request = await readGeneratedFile('src/apis/request.ts')
+  expect(request).toContain('axios.create(')
+  expect(request).toContain('VITE_API_BASE_URL')
+  expect(request).toContain('VITE_TIMEOUT')
 }
 
 function expectNativeElementLayout(elementLayout: string): void {
@@ -92,7 +82,9 @@ function expectNativeElementLayout(elementLayout: string): void {
 function expectRecursiveElementSubMenu(subMenuContent: string): void {
   expect(subMenuContent).toContain('<ElSubMenu')
   expect(subMenuContent).toContain('<SubMenu')
-  expect(subMenuContent).toContain('createMenuTree(props.routes)')
+  expect(subMenuContent).toContain('RouteRecordRaw')
+  expect(subMenuContent).toContain(':routes="item.children"')
+  expect(subMenuContent).not.toContain('createMenuTree')
   expect(subMenuContent).not.toContain('<div :style=')
 }
 
@@ -104,14 +96,11 @@ function expectNativeAntLayout(appContent: string): void {
   expect(appContent).toContain('ConfigProvider theme={layoutTheme}')
   expect(appContent).toContain('headerPadding: 0')
   expect(appContent).toContain('label: \'三级标题\'')
-  expect(appContent).toContain('routes={menuItems}')
-  expect(appContent).not.toContain('items={menuItems}')
-}
-
-function expectRecursiveAntSubMenu(subMenuContent: string): void {
-  expect(subMenuContent).toContain('items={createMenuItems(routes)}')
-  expect(subMenuContent).toContain('children: createMenuItems(route.children)')
-  expect(subMenuContent).toContain('NonNullable<MenuProps[\'items\']>')
+  expect(appContent).toContain('MenuProps[\'items\']')
+  expect(appContent).toContain('<Menu')
+  expect(appContent).toContain('items={menuItems}')
+  expect(appContent).toContain('key: \'/guide/advanced/topic\'')
+  expect(appContent).not.toContain('createMenuItems')
 }
 
 /**
@@ -161,7 +150,9 @@ describe('普通 Vite 项目输出', () => {
     expect(await fs.pathExists(path.join(tempDir, 'atom.mjs'))).toBe(false)
 
     const mainContent = await readGeneratedFile('src/main.ts')
-    expect(mainContent).toContain('import { store } from \'@/stores\'')
+    expect(mainContent).toContain('const store = createPinia()')
+    expect(mainContent).toContain('store.use(Sentry.createSentryPiniaPlugin())')
+    expect(mainContent.indexOf('createSentryPiniaPlugin')).toBeLessThan(mainContent.indexOf('app.use(store)'))
     expect(mainContent).toContain('import i18n from \'@/locales\'')
     expect(mainContent).toContain('import \'@/assets/styles/element/index.scss\'')
     expect(mainContent).toContain('app.use(store)')
@@ -171,8 +162,10 @@ describe('普通 Vite 项目输出', () => {
 
     const elementLayout = await readGeneratedFile('src/layouts/element.vue')
     expectNativeElementLayout(elementLayout)
-    const subMenuContent = await readGeneratedFile('src/components/SubMenu/src/index.vue')
+    const subMenuContent = await readGeneratedFile('src/components/SubMenu.vue')
     expectRecursiveElementSubMenu(subMenuContent)
+    expect(await readGeneratedFile('src/pages/guide.vue')).toContain('<RouterView')
+    expect(await readGeneratedFile('src/pages/guide/advanced.vue')).toContain('<RouterView')
 
     const elementStyles = await readGeneratedFile('src/assets/styles/element/index.scss')
     expectNativeElementStyles(elementStyles)
@@ -186,28 +179,21 @@ describe('普通 Vite 项目输出', () => {
     expect(viteConfig).not.toContain('additionalData')
 
     const packageJson = await fs.readJson(path.join(tempDir, 'package.json'))
-    await expectTransparentAjaxOutput(packageJson)
+    await expectAxiosOutput(packageJson)
     expect(packageJson.devDependencies).toHaveProperty('@vitejs/plugin-vue')
-    expect(packageJson.devDependencies).toHaveProperty('@moluoxixi/eslint-config', '0.0.19')
-    expect(packageJson.devDependencies).toHaveProperty('eslint', '^10.0.0')
     expect(packageJson.devDependencies).toHaveProperty('eslint')
-    expect(packageJson.devDependencies).not.toHaveProperty('eslint-plugin-vue')
-    expect(packageJson.devDependencies).not.toHaveProperty('@antfu/eslint-config')
-    expect(packageJson.devDependencies).not.toHaveProperty('@eslint-react/eslint-plugin')
+    expect(packageJson.devDependencies).toHaveProperty('eslint-plugin-vue')
+    expect(packageJson.devDependencies).toHaveProperty('vue-eslint-parser')
     expect(packageJson.devDependencies).not.toHaveProperty('eslint-plugin-react-refresh')
-    expect(packageJson.devDependencies).not.toHaveProperty('@moluoxixi/vite-config')
-    expect(packageJson.devDependencies).not.toHaveProperty('@moluoxixi/css-module-global-root-plugin')
     expect(packageJson.scripts).toHaveProperty('lint:eslint', 'eslint .')
-
-    const eslintConfig = await readGeneratedFile('eslint.config.ts')
-    expect(eslintConfig).toContain('from \'@moluoxixi/eslint-config\'')
-    expect(eslintConfig).not.toContain('vue:')
-    expect(eslintConfig).not.toContain('react:')
-    expect(eslintConfig).not.toContain('formatters:')
-    expect(eslintConfig).not.toContain('.removeRules(\'vue/block-order\')')
-    expect(eslintConfig).not.toContain('typescript:')
-    expect(eslintConfig).not.toContain('eslint-plugin-vue')
-
+    const eslintConfig = await readGeneratedFile('eslint.config.mjs')
+    expect(eslintConfig).toContain('eslint-plugin-vue')
+    expect(eslintConfig).toContain('typescript-eslint')
+    expect(eslintConfig).not.toContain('@moluoxixi/')
+    expect(viteConfig).toContain('env.SENTRY_AUTH_TOKEN')
+    expect(viteConfig).toContain('sourcemap: uploadSourcemaps')
+    expect(viteConfig).toContain('sourcemaps: { delete: true }')
+    expect(mainContent).not.toContain('SENTRY_AUTH_TOKEN')
     expect(await collectUnderscorePrefixedDirectories(tempDir)).toEqual([])
   })
 
@@ -222,11 +208,10 @@ describe('普通 Vite 项目输出', () => {
       sentry: false,
     }))
 
-    expect(await fs.pathExists(path.join(tempDir, 'src/components/SubMenu/src/types'))).toBe(true)
-    expect(await fs.pathExists(path.join(tempDir, 'src/components/SubMenu/src/_types'))).toBe(false)
+    expect(await fs.pathExists(path.join(tempDir, 'src/components/SubMenu'))).toBe(false)
     const elementLayout = await readGeneratedFile('src/layouts/element.vue')
     expectNativeElementLayout(elementLayout)
-    const subMenuContent = await readGeneratedFile('src/components/SubMenu/src/index.vue')
+    const subMenuContent = await readGeneratedFile('src/components/SubMenu.vue')
     expectRecursiveElementSubMenu(subMenuContent)
     const elementStyles = await readGeneratedFile('src/assets/styles/element/index.scss')
     expectNativeElementStyles(elementStyles)
@@ -235,9 +220,9 @@ describe('普通 Vite 项目输出', () => {
     expectTransparentViteConfig(viteConfig)
     expect(viteConfig).toContain('if (env.VITE_STANDALONE !== \'true\')')
     const packageJson = await fs.readJson(path.join(tempDir, 'package.json'))
-    await expectTransparentAjaxOutput(packageJson)
+    await expectAxiosOutput(packageJson)
     expect(packageJson.scripts).not.toHaveProperty('lint:eslint')
-    expect(await fs.pathExists(path.join(tempDir, 'eslint.config.ts'))).toBe(false)
+    expect(await fs.pathExists(path.join(tempDir, 'eslint.config.mjs'))).toBe(false)
     expect(await collectUnderscorePrefixedDirectories(tempDir)).toEqual([])
   })
 
@@ -266,8 +251,7 @@ describe('普通 Vite 项目输出', () => {
 
     const appContent = await readGeneratedFile('src/App.tsx')
     expectNativeAntLayout(appContent)
-    const subMenuContent = await readGeneratedFile('src/components/SubMenu/index.tsx')
-    expectRecursiveAntSubMenu(subMenuContent)
+    expect(await fs.pathExists(path.join(tempDir, 'src/components/SubMenu'))).toBe(false)
 
     const viteConfig = await readGeneratedFile('vite.config.ts')
     expectTransparentViteConfig(viteConfig)
@@ -275,20 +259,17 @@ describe('普通 Vite 项目输出', () => {
     expect(viteConfig).toContain('import Pages from \'vite-plugin-pages\'')
     expect(viteConfig).not.toContain('vite-plugin-qiankun')
 
-    const eslintConfig = await readGeneratedFile('eslint.config.ts')
-    expect(eslintConfig).toContain('from \'@moluoxixi/eslint-config\'')
-    expect(eslintConfig).not.toContain('vue:')
-    expect(eslintConfig).not.toContain('react:')
-    expect(eslintConfig).not.toContain('formatters:')
-    expect(eslintConfig).not.toContain('.removeRules(\'vue/block-order\')')
-    expect(eslintConfig).not.toContain('typescript:')
+    const eslintConfig = await readGeneratedFile('eslint.config.mjs')
+    expect(eslintConfig).toContain('eslint-plugin-react-hooks')
+    expect(eslintConfig).toContain('eslint-plugin-react-refresh')
+    expect(eslintConfig).toContain('typescript-eslint')
+    expect(eslintConfig).not.toContain('@moluoxixi/')
 
     const packageJson = await fs.readJson(path.join(tempDir, 'package.json'))
-    await expectTransparentAjaxOutput(packageJson)
-    expect(packageJson.devDependencies).toHaveProperty('@moluoxixi/eslint-config', '0.0.19')
-    expect(packageJson.devDependencies).toHaveProperty('eslint', '^10.0.0')
-    expect(packageJson.devDependencies).toHaveProperty('@eslint-react/eslint-plugin', '^3.0.0')
-    expect(packageJson.devDependencies).toHaveProperty('eslint-plugin-react-refresh', '^0.5.0')
+    await expectAxiosOutput(packageJson)
+    expect(packageJson.devDependencies).toHaveProperty('eslint')
+    expect(packageJson.devDependencies).toHaveProperty('eslint-plugin-react-hooks')
+    expect(packageJson.devDependencies).toHaveProperty('eslint-plugin-react-refresh')
     expect(packageJson.devDependencies).not.toHaveProperty('@antfu/eslint-config')
     expect(packageJson.devDependencies).not.toHaveProperty('eslint-plugin-vue')
     expect(packageJson.scripts).toHaveProperty('lint:eslint', 'eslint .')
@@ -316,13 +297,13 @@ describe('普通 Vite 项目输出', () => {
     expect(mainContent).toContain('props.activeRule ?? props.data?.activeRule')
     expect(mainContent).toContain('startTransition(() => {')
     expect(mainContent).toContain('root?.unmount()')
+    expect(mainContent).toContain('currentRouter?.dispose()')
     expect(mainContent).toContain('root = null')
     expect(await fs.pathExists(path.join(tempDir, 'src/types/qiankun.ts'))).toBe(true)
 
     const appContent = await readGeneratedFile('src/App.tsx')
     expectNativeAntLayout(appContent)
-    const subMenuContent = await readGeneratedFile('src/components/SubMenu/index.tsx')
-    expectRecursiveAntSubMenu(subMenuContent)
+    expect(await fs.pathExists(path.join(tempDir, 'src/components/SubMenu'))).toBe(false)
 
     const viteConfig = await readGeneratedFile('vite.config.ts')
     expectTransparentViteConfig(viteConfig)
@@ -331,6 +312,6 @@ describe('普通 Vite 项目输出', () => {
     expect(viteConfig).toContain('mode !== \'development\' || env.VITE_STANDALONE === \'true\'')
 
     const packageJson = await fs.readJson(path.join(tempDir, 'package.json'))
-    await expectTransparentAjaxOutput(packageJson)
+    await expectAxiosOutput(packageJson)
   })
 })
